@@ -56,6 +56,16 @@
         aria-label="Hauteur du mapping" aria-controls="mappingContent"
         aria-orientation="horizontal"></div>
     </section>
+    <dialog id="workspaceInstall" aria-labelledby="workspaceInstallTitle">
+      <h2 id="workspaceInstallTitle">Installer les tables du suivi</h2>
+      <p>Créez les tables vides et leur mapping pour démarrer un nouveau suivi.</p>
+      <p id="workspaceInstallTables"></p>
+      <p id="workspaceInstallStatus" role="status"></p>
+      <div class="actions">
+        <button id="workspaceInstallCreate" type="button">Créer les tables</button>
+        <button id="workspaceInstallSkip" type="button">Utiliser mes tables</button>
+      </div>
+    </dialog>
     <div id="filterPanel">
       <div class="filters">
         <label
@@ -238,6 +248,7 @@
     <script src="local-note-drafts.js?v=20261125-release"></script>
     <script src="meeting-mentions.js?v=20261125-release"></script>
     <script src="meeting-point-plan.js?v=20261125-release"></script>
-    <script src="workspace.js?v=20261127-action-followup"></script>
+    <script src="workspace-install.js?v=20261130-install"></script>
+    <script src="workspace.js?v=20261130-install"></script>
   </body>
 </html>

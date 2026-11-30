@@ -4,7 +4,7 @@ Ce widget Grist réunit le suivi des projets, les comptes rendus et les actions.
 
 ## Vérifier le mapping après une mise à jour
 
-Le mapping est propre à chaque instance du widget dans Grist. Si vous passez de l’URL de prévisualisation à l’URL principale dans la même instance, vérifiez les sélections existantes dans **Mapping** avant de les enregistrer. Une nouvelle instance peut nécessiter de renseigner ces choix de nouveau. Le widget ne crée ni ne convertit automatiquement les colonnes du document.
+Le mapping est propre à chaque instance du widget dans Grist. Si vous passez de l’URL de prévisualisation à l’URL principale dans la même instance, vérifiez les sélections existantes dans **Mapping** avant de les enregistrer. Une nouvelle instance peut nécessiter de renseigner ces choix de nouveau. L’installation des tables s’effectue sur demande depuis **Mapping**.
 
 | Où vérifier | Champs attendus |
 | --- | --- |
@@ -47,11 +47,13 @@ Une page d’accueil rassemble trois vues : **Projets**, **Notes et réunions**,
 
 Publier les fichiers à la racine de `main` sur GitHub Pages (Settings → Pages → Deploy from a branch). Dans Grist, créer un widget personnalisé utilisant l’URL publiée de `index.html` et lui accorder **l’accès complet au document**. L’accès effectif en écriture reste soumis aux permissions Grist.
 
-1. Importer les cinq CSV en tables distinctes : Projets, Chantiers, Taches, Notes, Actions.
-2. Ouvrir **Mapping**. Les noms de tables, identifiants et libellés des colonnes servent à détecter les correspondances. Les accents, espaces et majuscules sont ignorés. Un identifiant exact est prioritaire ; les synonymes ambigus ne sont pas choisis.
-3. Corriger les tables et champs proposés. Les tables renommées se sélectionnent manuellement ; les champs reconnus de cette table sont alors proposés. La détection complète les champs manquants sans remplacer les choix existants.
-4. Cliquer **Enregistrer le mapping**. La configuration est enregistrée dans les options de cette instance Grist, sans modifier le schéma des tables. Les brouillons de notes sont conservés localement sur le navigateur utilisé, comme décrit ci-dessus.
-5. Sélectionner une ligne pour lire ses détails, créer une note/action ou modifier les champs mappés. **Actualiser** recharge toutes les tables, notamment après une modification faite dans une autre vue Grist.
+Pour démarrer un suivi neuf, ouvrez **Mapping → Installer les tables du suivi… → Créer les tables**. L’assistant crée huit tables vides (Projets, Chantiers, Taches, Notes, Points, Actions, Collaborateurs et Instances), configure leurs champs et références, puis enregistre le mapping du widget et de la timeline. Grist applique les permissions du document à cette opération.
+
+Si vos données sont déjà structurées, poursuivez dans **Mapping**. Le bouton **Utiliser mes tables** ferme l’assistant et permet de revenir à cette configuration. En cas de collision de nom, l’assistant vous propose cette même voie.
+
+1. Vérifiez les tables et champs détectés. Les noms et libellés servent à proposer les correspondances. Les tables renommées se sélectionnent manuellement.
+2. Cliquez sur **Enregistrer le mapping**. La configuration est enregistrée dans les options du widget.
+3. Sélectionnez une ligne pour consulter ses détails ou créer les objets associés. **Actualiser** recharge les données de Grist.
 
 Pour un aperçu indépendant de Grist : servir le dossier avec `python -m http.server 8765`, puis ouvrir `index.html?demo=1` sur ce serveur. Cette démonstration contient des données fictives et reste en lecture seule. Ne pas ouvrir directement le fichier depuis le disque.
 

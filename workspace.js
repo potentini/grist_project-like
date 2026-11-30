@@ -211,6 +211,7 @@
   function isMultiLink(kind, field) {
     return multi.has(field) || (kind === "actions" && Object.values(actionDirectFields).includes(field) && /^RefList:/.test(col(kind, field)?.type || ""));
   }
+  const installation = window.workspaceInstallation?.({ ...schemas, team: teamSchema, instances: { fields: ["Nom"] } }, links);
   const textareas = new Set([
     "Contenu",
     "Decision",
@@ -251,6 +252,7 @@
   }
   const knownBranches = new Set();
   let mappingSaving = false;
+  let installationPending = null, installing = false;
   let observedMappingSignature=null, mappingOptionsRevision=0, committedMappingRevision=0;
   let optionWriteQueue=Promise.resolve();
   let mappingWasSaved = false,
@@ -3563,7 +3565,10 @@
         <select data-map="team" data-field="${field}">${options(meta.filter(column => column.table === team.table && !column.colId.startsWith("gristHelper_"))
           .map(column => [column.colId, column.label || column.colId]), team.fields?.[field])}</select></label>`).join("")}</fieldset>`;
     $("mappingContent").innerHTML =
-      '<h2>Tables et champs</h2><p>La réouverture conserve tous vos choix, y compris les champs non mappés. La détection est relancée uniquement avec le bouton dédié. Un champ vide est facultatif, sauf Titre. Mappez les parents pour construire la hiérarchie. Les colonnes de formule sont lisibles et restent protégées en édition.</p><p>DateFin est une date précise pour le calendrier et les retards. Echeance est un texte libre (ex. « avant le Codir »). Vous pouvez ne mapper qu’un seul des deux.</p><div class="actions"><button id="detect">Détecter les champs manquants</button><button id="applyMapping">Enregistrer le mapping</button></div><div class="grid">' +
+      '<h2>Tables et champs</h2>' +
+      (!demo && installation && (!mappingWasSaved || installationPending)
+        ? '<div class="actions"><button type="button" id="installTables">Installer les tables du suivi…</button></div>'
+        : "") + '<p>La réouverture conserve tous vos choix, y compris les champs non mappés. La détection est relancée uniquement avec le bouton dédié. Un champ vide est facultatif, sauf Titre. Mappez les parents pour construire la hiérarchie. Les colonnes de formule sont lisibles et restent protégées en édition.</p><p>DateFin est une date précise pour le calendrier et les retards. Echeance est un texte libre (ex. « avant le Codir »). Vous pouvez ne mapper qu’un seul des deux.</p><div class="actions"><button id="detect">Détecter les champs manquants</button><button id="applyMapping">Enregistrer le mapping</button></div><div class="grid">' +
       Object.entries(schemas)
         .map(([k, s]) => {
           const c = draft[k] || { fields: {} };
@@ -5020,6 +5025,7 @@
         noteDraftScope = typeof docId === "string" && docId ? JSON.stringify([host, docId]) : null;
       } catch { noteDraftScope = null; }
       readWorkspaceLocation();
+      readInstallation();
       await refreshMetadata();
       mapping = mappingWasSaved ? mapping : detect(mapping);
       const beforeTableRefs=JSON.stringify(mapping);
@@ -5707,7 +5713,140 @@
       if(draft[k].columnRefs)delete draft[k].columnRefs[f];
     }
   };
+  async function saveTrackingMapping(saved) {
+    const committed=await persistMapping(saved);
+    mappingWasSaved = true;
+    mapping = structuredClone(committed);
+    draft = structuredClone(committed);
+    applyLabels();
+    const old = (await grist.getOption("directMapping")) || {};
+    old.levels ||= {};
+    for (const [i, k] of ["projects", "streams", "tasks"].entries()) {
+      const c = cfg(k);
+      old.levels[i + 1] = {
+        ...(old.levels[i + 1] || {}),
+        tableId: c.table || "",
+        nameCol: c.fields.Titre || "",
+        parentCol: c.fields[k === "streams" ? "Projet" : "Chantier"] || "",
+        startCol: c.fields.DateDebut || "",
+        endCol: c.fields.DateFin || "",
+        statusCol: c.fields.Statut || "",
+        responsibleCol: c.fields.Responsable || "",
+        orderCol: sortColumn(k, "Ordre") || "",
+        priorityCol: sortColumn(k, "Priorite") || "",
+        progressCol: c.fields.Avancement || "",
+        progressBaseOne: progressBaseOne(k),
+        archivedCol: c.fields.Transforme || "",
+        manualArchivedCol: c.fields.Archive || "",
+      };
+    }
+    await setWidgetOption("directMapping", old);
+    $("mapping").hidden = true;
+    await load();
+  }
+  const installationDialog = $("workspaceInstall");
+  function installationKey() {
+    return noteDraftScope && "workspace-install-v1:" + noteDraftScope;
+  }
+  function readInstallation() {
+    const key = installationKey();
+    if (!key) return;
+    try {
+      const pending = JSON.parse(sessionStorage.getItem(key));
+      if (/^gristHelper_WorkspaceSetup_[a-f0-9]+$/.test(pending?.marker || ""))
+        installationPending = pending;
+    } catch {}
+  }
+  function rememberInstallation(pending) {
+    installationPending = pending;
+    const key = installationKey();
+    if (!key) return;
+    try {
+      if (pending) sessionStorage.setItem(key, JSON.stringify(pending));
+      else sessionStorage.removeItem(key);
+    } catch {}
+  }
+  function installationConflicts() {
+    const reserved = new Set(installation.names.map(norm));
+    return tables.filter(table => reserved.has(norm(table.tableId))).map(table => table.tableId);
+  }
+  function updateInstallationDialog() {
+    const pending = installationPending;
+    const conflicts = pending ? [] : installationConflicts();
+    $("workspaceInstallTables").textContent = installation.names.join(", ") + ".";
+    $("workspaceInstallStatus").textContent = conflicts.length
+      ? "Tables déjà présentes : " + conflicts.join(", ") + ". Utilisez le mapping pour conserver cette structure."
+      : pending ? "Une installation est en cours. Vous pouvez reprendre la configuration." : "";
+    $("workspaceInstallCreate").textContent = pending ? "Reprendre l’installation" : "Créer les tables";
+    $("workspaceInstallCreate").disabled = conflicts.length > 0;
+  }
+  $("workspaceInstallSkip").onclick = () => installationDialog.close();
+  installationDialog.addEventListener("cancel", event => {
+    if (installing) event.preventDefault();
+  });
+  $("workspaceInstallCreate").onclick = async () => {
+    if (demo || installing || mappingSaving || editing || moving) return;
+    installing = mappingSaving = true;
+    $("workspaceInstallCreate").disabled = $("workspaceInstallSkip").disabled = true;
+    $("workspaceInstallStatus").textContent = "Installation des tables…";
+    try {
+      await refreshMetadata();
+      let created = installationPending && installation.createdTables(tables, meta, installationPending);
+      const resuming = !!created;
+      if (!created) {
+        const conflicts = installationConflicts();
+        const marker = installationPending?.marker;
+        if (conflicts.length || installationPending?.ids ||
+            marker && meta.some(column => column.colId.startsWith(marker + "_")))
+          throw Error("Des tables sont déjà présentes. Utilisez le mapping si la structure a changé.");
+        const token = crypto.randomUUID().replaceAll("-", "");
+        const pending = { marker: "gristHelper_WorkspaceSetup_" + token };
+        rememberInstallation(pending);
+        const result = await grist.docApi.applyUserActions(installation.create(pending.marker));
+        const ids = result?.retValues?.map(value => Number(value?.id));
+        if (ids?.length === installation.names.length && ids.every(id => Number.isInteger(id) && id > 0))
+          rememberInstallation({ ...pending, ids });
+        await refreshMetadata();
+        created = installation.createdTables(tables, meta, installationPending);
+      }
+      if (!created) throw Error("Les tables créées n’ont pas pu être identifiées.");
+      if (!installationPending.ids)
+        rememberInstallation({ ...installationPending, ids: Object.values(created).map(table => table.id) });
+      let plan = installation.finish(created, meta, installationPending);
+      if (resuming) {
+        const changingTables = new Set(plan.writes.filter(([op]) => op === "ModifyColumn").map(([, table]) => table));
+        const existingRows = await Promise.all([...changingTables].map(table => grist.docApi.fetchTable(table)));
+        if (existingRows.some(table => rows(table).length))
+          throw Error("Des données ont été ajoutées aux tables à configurer. Vérifiez les colonnes dans le mapping.");
+      }
+      if (plan.writes.length) {
+        await grist.docApi.applyUserActions(plan.writes);
+        await refreshMetadata();
+        const verified = installation.createdTables(tables, meta, installationPending);
+        if (!verified) throw Error("La structure n’a pas pu être vérifiée.");
+        plan = installation.finish(verified, meta, installationPending);
+        if (plan.writes.length) throw Error("La structure n’a pas pu être vérifiée.");
+      }
+      await saveTrackingMapping(plan.mapping);
+      rememberInstallation(null);
+      installationDialog.close();
+      message("Les tables du suivi sont créées et le mapping est enregistré.");
+    } catch (error) {
+      $("workspaceInstallStatus").textContent = "Installation interrompue : " + error.message;
+    } finally {
+      installing = mappingSaving = false;
+      $("workspaceInstallCreate").disabled = $("workspaceInstallSkip").disabled = false;
+      $("workspaceInstallCreate").textContent = installationPending ? "Reprendre l’installation" : "Créer les tables";
+    }
+  };
   $("mapping").onclick = async (e) => {
+    if (e.target.id === "installTables") {
+      if (editing || moving || mappingSaving) return;
+      updateInstallationDialog();
+      installationDialog.showModal();
+      return;
+    }
+
     if (e.target.dataset.createProgress) {
       if (demo || !editionEnabled) {
         message(
@@ -5879,34 +6018,8 @@
                 `La colonne ${column} est déjà mappée dans ${schemas[kind].label}. Renommez le champ existant ou choisissez une autre colonne.`,
               );
           }
-        const committed=await persistMapping(saved);
-        mappingWasSaved = true;
-        mapping = structuredClone(committed);
-        draft = structuredClone(committed);
-        applyLabels();
-        const old = (await grist.getOption("directMapping")) || { levels: {} };
-        for (const [i, k] of ["projects", "streams", "tasks"].entries()) {
-          const c = cfg(k);
-          old.levels[i + 1] = {
-            ...(old.levels[i + 1] || {}),
-            tableId: c.table || "",
-            nameCol: c.fields.Titre || "",
-            parentCol: c.fields[k === "streams" ? "Projet" : "Chantier"] || "",
-            startCol: c.fields.DateDebut || "",
-            endCol: c.fields.DateFin || "",
-            statusCol: c.fields.Statut || "",
-            responsibleCol: c.fields.Responsable || "",
-            orderCol: sortColumn(k, "Ordre") || "",
-            priorityCol: sortColumn(k, "Priorite") || "",
-            progressCol: c.fields.Avancement || "",
-            progressBaseOne: progressBaseOne(k),
-            archivedCol: c.fields.Transforme || "",
-            manualArchivedCol: c.fields.Archive || "",
-          };
-        }
-        await setWidgetOption("directMapping", old);
-        $("mapping").hidden = true;
-        await load();
+        await saveTrackingMapping(saved);
+        rememberInstallation(null);
       } catch (err) {
         message("Mapping : " + err.message, true);
       } finally {

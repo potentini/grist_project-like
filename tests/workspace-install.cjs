@@ -1,0 +1,145 @@
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+
+function gristFixture({ existing, failure }) {
+  const stateKey = "installation-fixture";
+  const db = JSON.parse(sessionStorage.getItem(stateKey) || "null") || {
+    tables: [{ id: 1, tableId: existing ? "Projets" : "Table1" }],
+    columns: [{ id: 1, parentId: 1, colId: "Titre", type: "Text", isFormula: false }],
+    records: existing ? [{ id: 1, Titre: "Projet à préserver" }] : [],
+    opts: {}, calls: [], failure,
+  };
+  const save = () => sessionStorage.setItem(stateKey, JSON.stringify(db));
+  window.installDb = db;
+  let callback;
+  window.grist = {
+    ready() {}, onRecords() {},
+    onOptions(listener) { callback = listener; listener(db.opts); },
+    selectedTable: { getTableId: async () => null },
+    getOption: async key => db.opts[key],
+    setOption: async (key, value) => {
+      db.opts[key] = structuredClone(value); save(); callback(db.opts);
+    },
+    docApi: {
+      getDocName: async () => "install-test",
+      fetchTable: async table => structuredClone(table === "_grist_Tables" ? db.tables :
+        table === "_grist_Tables_column" ? db.columns : existing && table === "Projets" ? db.records : []),
+      applyUserActions: async actions => {
+        if (db.failure === "denied") {
+          db.failure = ""; save(); throw Error("Accès refusé");
+        }
+        db.calls.push(actions);
+        const retValues = actions.map(([op, table, col, options]) => {
+          const parent = db.tables.find(t => t.tableId === table);
+          const index = db.columns.findIndex(c => c.parentId === parent?.id && c.colId === col);
+          switch (op) {
+            case "AddTable": {
+              if (parent) throw Error("Table déjà présente");
+              const id = db.tables.length + 1;
+              db.tables.push({ id, tableId: table });
+              for (const field of col) {
+                const { id: colId, ...info } = field;
+                db.columns.push({ ...info, id: db.columns.length + 1, parentId: id, colId });
+              }
+              return { id, table_id: table };
+            }
+            case "ModifyColumn": {
+              assertColumn(index);
+              if (options.type?.includes(":") && !db.tables.some(t => t.tableId === options.type.split(":")[1]))
+                throw Error("Cible de référence manquante");
+              Object.assign(db.columns[index], options);
+              break;
+            }
+            case "UpdateRecord":
+              Object.assign(db.columns.find(c => c.id === col), options);
+              break;
+            case "SetDisplayFormula":
+              db.columns.find(c => c.parentId === parent.id && c.colId === options).displayCol = 99;
+              break;
+            case "RemoveColumn":
+              assertColumn(index);
+              db.columns.splice(index, 1);
+              break;
+            default: throw Error("Action inattendue : " + op);
+          }
+        });
+        const lost = db.failure === "lost" && actions[0][0] === "AddTable";
+        if (lost) db.failure = "";
+        save();
+        if (lost) throw Error("Réponse perdue");
+        return { retValues };
+      },
+    },
+  };
+  function assertColumn(index) {
+    if (index < 0) throw Error("Colonne manquante");
+  }
+}
+
+(async () => {
+  const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--no-sandbox"] });
+  try {
+    for (const scenario of ["skip", "existing", "fresh", "denied", "lost"]) {
+      const width = scenario === "fresh" ? 768 : 1440;
+      const page = await browser.newPage({ viewport: { width, height: 1000 }, hasTouch: width === 768 });
+      const errors = [];
+      page.on("pageerror", error => errors.push(error.message));
+      await page.route("https://docs.getgrist.com/**", route => route.fulfill({ body: "" }));
+      await page.addInitScript(gristFixture, { existing: scenario === "existing", failure: scenario });
+      await page.goto(process.env.TEST_ORIGIN || "http://127.0.0.1:8766/");
+      const trigger = page.getByRole("button", { name: "Installer les tables du suivi…" });
+      const dialog = page.getByRole("dialog", { name: "Installer les tables du suivi" });
+      const create = dialog.getByRole("button", { name: /Créer les tables|Reprendre l’installation/ });
+      await trigger.click();
+      if (scenario === "skip" || scenario === "existing") {
+        assert.equal(await create.isDisabled(), scenario === "existing");
+        await dialog.getByRole("button", { name: "Utiliser mes tables" }).click();
+        assert.equal(await page.locator("#mapping").isVisible(), true);
+        assert.deepEqual(await page.evaluate(() => installDb.calls), []);
+        assert.deepEqual(await page.evaluate(() => installDb.opts), {});
+        if (scenario === "existing")
+          assert.equal(await page.locator('[data-map=projects][data-field=table]').inputValue(), "Projets");
+      } else {
+        await create.click();
+        if (scenario === "lost" || scenario === "denied") {
+          await dialog.getByRole("status").getByText(/Installation interrompue/).waitFor();
+          if (scenario === "lost") {
+            assert.equal(await page.evaluate(() => installDb.tables.length), 9);
+            await page.reload();
+            await page.locator("#list > *").first().waitFor({ state: "attached" });
+            if (!(await page.locator("#mapping").isVisible())) await page.locator("#mappingButton").click();
+            await trigger.click();
+          } else assert.equal(await page.evaluate(() => installDb.tables.length), 1);
+          await create.click();
+        }
+        await dialog.waitFor({ state: "hidden" });
+        await page.locator("#message").getByText(/mapping est enregistré/).waitFor();
+        const { calls, tables, columns, opts } = await page.evaluate(() => installDb);
+        assert.equal(tables.length, 9);
+        assert.equal(calls.filter(batch => batch[0][0] === "AddTable").length, 1);
+        const mapping = opts.projectWorkspaceMappingV1;
+        assert.deepEqual(Object.keys(mapping).sort(), ["actions", "notes", "points", "projects", "streams", "tasks", "team"]);
+        const column = (kind, field) => columns.find(c => c.id === mapping[kind].columnRefs[field]);
+        assert.equal(column("streams", "Projet").type, "Ref:Projets");
+        assert.equal(column("notes", "ParticipantsInternes").type, "RefList:Collaborateurs");
+        assert.equal(column("notes", "PointsReportes").type, "RefList:Points");
+        assert.equal(column("actions", "Projet").type, "RefList:Projets");
+        assert.equal(column("notes", "Instance").type, "Ref:Instances");
+        assert.equal(column("notes", "Titre").isFormula, true);
+        assert.equal(column("actions", "Responsable").visibleCol, column("team", "Prenom").id);
+        assert.equal(opts.directMapping.levels[2].parentCol, "Projet");
+        assert.equal(columns.some(c => c.colId.startsWith("gristHelper_WorkspaceSetup")), false);
+        await page.reload();
+        await page.locator("#list > *").first().waitFor({ state: "attached" });
+        await page.locator("#mappingButton").click();
+        assert.equal(await page.locator('[data-map=notes][data-field=Instance]').inputValue(), "Instance");
+        assert.equal(await trigger.count(), 0);
+      }
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
+    console.log("PASS optional Grist schema install, existing mapping, types and references, access failure and recovery after a lost response");
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
