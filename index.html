@@ -66,6 +66,17 @@
         <button id="workspaceInstallSkip" type="button">Utiliser mes tables</button>
       </div>
     </dialog>
+    <dialog id="workspaceAccess" aria-labelledby="workspaceAccessTitle">
+      <h2 id="workspaceAccessTitle">Droits d’accès au suivi</h2>
+      <p>Les réunions, points et actions sont réservés aux collaborateurs concernés. Les éditeurs concernés peuvent modifier les lignes auxquelles ils ont accès.</p>
+      <p>Le propriétaire garde la gestion de la structure, de l’identité dans l’annuaire, des responsables de la hiérarchie et des renvois de points. Il peut supprimer les réunions, points et actions.</p>
+      <p id="workspaceAccessStatus" role="status"></p>
+      <div class="actions">
+        <button id="workspaceAccessPrepare" type="button" disabled>Préparer les formules</button>
+        <button id="workspaceAccessActivate" type="button" disabled>Activer les restrictions</button>
+        <button id="workspaceAccessClose" type="button">Fermer</button>
+      </div>
+    </dialog>
     <div id="filterPanel">
       <div class="filters">
         <label
@@ -249,6 +260,7 @@
     <script src="meeting-mentions.js?v=20261125-release"></script>
     <script src="meeting-point-plan.js?v=20261125-release"></script>
     <script src="workspace-install.js?v=20261130-install"></script>
-    <script src="workspace.js?v=20261130-install"></script>
+    <script src="workspace-access.js?v=20261130-access"></script>
+    <script src="workspace.js?v=20261130-access"></script>
   </body>
 </html>

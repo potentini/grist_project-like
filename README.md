@@ -17,6 +17,14 @@ Le mapping est propre à chaque instance du widget dans Grist. Si vous passez de
 
 Un ancien champ **Participants** est repris selon son type si le champ correspondant n’a pas déjà été configuré. Les anciennes colonnes complémentaires d’actions sont disponibles dans Grist pour transférer leurs valeurs vers les champs habituels. Les colonnes `ACL_Reunions` et `ACL_Lecteurs`, si vous configurez des restrictions de lecture, sont utilisées par les règles d’accès de Grist et ne font pas partie du mapping du widget.
 
+## Préparer et activer les droits d’accès
+
+Après avoir enregistré le mapping, le propriétaire du document peut ouvrir **Mapping → Préparer ou activer les droits…**. **Préparer les formules** crée `ACL_Reunions` dans les points et `ACL_Lecteurs` dans les réunions, points et actions. La provenance, les responsables et les participants déterminent les lecteurs. Un renvoi ajoute les participants de la réunion destinataire aux lecteurs du point et des actions qui en découlent.
+
+**Activer les restrictions** vérifie l’annuaire et installe les règles Grist. Chaque ligne de l’annuaire doit avoir une adresse de compte Grist unique. Les collaborateurs concernés peuvent lire les lignes qui leur sont attribuées. Les collaborateurs ayant le rôle Éditeur peuvent créer des réunions, points et actions, et modifier les lignes auxquelles ils ont accès. Le propriétaire conserve la suppression sur ces tables, la gestion de la structure du document, les identités de l’annuaire, les changements de responsables de la hiérarchie et les renvois de points. Cette dernière restriction empêche l’ajout d’un point non visible à une réunion pour en obtenir l’accès. La lecture des projets, chantiers et tâches suit les droits de partage ordinaires du document.
+
+L’assistant préserve les règles déjà configurées qui pilotent ce périmètre et les partages publics de formulaires. Lorsqu’il en trouve, la configuration se poursuit dans **Règles d’accès** de Grist. Après activation, **Voir en tant que** permet au propriétaire de contrôler les vues d’un participant, d’un responsable et d’un collaborateur non concerné.
+
 ## Notes de réunion avec `@`
 
 Prérequis : table Points distincte de la table des réunions ; mapping de Points.Titre et Points.Contenu vers des colonnes Texte modifiables, et de Points.NoteOrigine vers la réunion source. Pour les associations, mapper Projets, Chantiers et Taches vers des références ou listes de références de leurs tables respectives. Une référence simple accepte un seul lien de ce niveau : retirer son étiquette avant d’en choisir un autre ; une liste permet plusieurs liens. Les liens par codes Texte sont aussi acceptés lorsque les codes cibles sont uniques et mappés. Decision et Ordre sont facultatifs. La saisie `@` seule ne nécessite aucun champ de continuité.

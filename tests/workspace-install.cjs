@@ -7,7 +7,8 @@ function gristFixture({ existing, failure }) {
     tables: [{ id: 1, tableId: existing ? "Projets" : "Table1" }],
     columns: [{ id: 1, parentId: 1, colId: "Titre", type: "Text", isFormula: false }],
     records: existing ? [{ id: 1, Titre: "Projet à préserver" }] : [],
-    opts: {}, calls: [], failure,
+    opts: {}, calls: [], failure, directory: [],
+    resources: [{ id: 1, tableId: "", colIds: "" }], rules: [],
   };
   const save = () => sessionStorage.setItem(stateKey, JSON.stringify(db));
   window.installDb = db;
@@ -23,12 +24,16 @@ function gristFixture({ existing, failure }) {
     docApi: {
       getDocName: async () => "install-test",
       fetchTable: async table => structuredClone(table === "_grist_Tables" ? db.tables :
-        table === "_grist_Tables_column" ? db.columns : existing && table === "Projets" ? db.records : []),
+        table === "_grist_Tables_column" ? db.columns :
+        table === "_grist_ACLResources" ? db.resources :
+        table === "_grist_ACLRules" ? db.rules :
+        table === "Collaborateurs" ? db.directory : existing && table === "Projets" ? db.records : []),
       applyUserActions: async actions => {
         if (db.failure === "denied") {
           db.failure = ""; save(); throw Error("Accès refusé");
         }
         db.calls.push(actions);
+        const resourceIds = new Map();
         const retValues = actions.map(([op, table, col, options]) => {
           const parent = db.tables.find(t => t.tableId === table);
           const index = db.columns.findIndex(c => c.parentId === parent?.id && c.colId === col);
@@ -43,6 +48,18 @@ function gristFixture({ existing, failure }) {
               }
               return { id, table_id: table };
             }
+            case "AddVisibleColumn":
+              db.columns.push({ ...options, id: Math.max(...db.columns.map(c => c.id)) + 1, parentId: parent.id, colId: col });
+              break;
+            case "AddRecord":
+              if (table === "_grist_ACLResources") {
+                const id = db.resources.length + 1;
+                resourceIds.set(col, id);
+                db.resources.push({ id, ...options });
+              } else if (table === "_grist_ACLRules") {
+                db.rules.push({ id: db.rules.length + 1, ...options, resource: resourceIds.get(options.resource) ?? options.resource });
+              } else throw Error("Table inattendue : " + table);
+              break;
             case "ModifyColumn": {
               assertColumn(index);
               if (options.type?.includes(":") && !db.tables.some(t => t.tableId === options.type.split(":")[1]))
@@ -134,11 +151,68 @@ function gristFixture({ existing, failure }) {
         await page.locator("#mappingButton").click();
         assert.equal(await page.locator('[data-map=notes][data-field=Instance]').inputValue(), "Instance");
         assert.equal(await trigger.count(), 0);
+        if (scenario === "fresh") {
+          const accessTrigger = page.getByRole("button", { name: "Préparer ou activer les droits…" });
+          const access = page.getByRole("dialog", { name: "Droits d’accès au suivi" });
+          const prepare = access.getByRole("button", { name: "Préparer les formules" });
+          const activate = access.getByRole("button", { name: "Activer les restrictions" });
+          const close = access.getByRole("button", { name: "Fermer" });
+          await accessTrigger.click();
+          await access.getByRole("status").getByText(/Renseignez d’abord/).waitFor();
+          assert.equal(await activate.isDisabled(), true);
+          await prepare.click();
+          await access.getByRole("status").getByText(/formules sont installées/).waitFor();
+          assert.deepEqual(await page.evaluate(() => installDb.rules), []);
+          await close.click();
+          await page.evaluate(() => installDb.directory.push(
+            { id: 1, Email: "alex@example.org" },
+            { id: 2, Email: "Alex@example.org" },
+          ));
+          await accessTrigger.click();
+          await access.getByRole("status").getByText(/adresses.*uniques/).waitFor();
+          assert.equal(await activate.isDisabled(), true);
+          await close.click();
+          await page.evaluate(() => {
+            installDb.directory[1].Email = "sam@example.org";
+            installDb.resources.push({ id: 2, tableId: "Notes", colIds: "*" });
+            installDb.rules.push({ id: 1, resource: 2, permissionsText: "-R" });
+          });
+          await accessTrigger.click();
+          await access.getByRole("status").getByText(/Des règles d’accès existent déjà/).waitFor();
+          assert.equal(await activate.isDisabled(), true);
+          assert.equal(await page.evaluate(() => installDb.rules.length), 1);
+          await close.click();
+          await page.evaluate(() => {
+            installDb.rules = [];
+            installDb.resources.pop();
+          });
+          await accessTrigger.click();
+          await access.getByRole("status").getByText(/2 adresse\(s\) vérifiée\(s\)/).waitFor();
+          await activate.click();
+          await access.getByRole("status").getByText(/Restrictions actives/).waitFor();
+          const { rules: policy, resources } = await page.evaluate(() => installDb);
+          const rulesFor = (table, columns) => policy
+            .filter(rule => resources.some(row => row.id === rule.resource && row.tableId === table && row.colIds === columns))
+            .sort((a, b) => a.rulePos - b.rulePos);
+          const noteRules = rulesFor("Notes", "*");
+          assert.deepEqual(noteRules.map(rule => rule.permissionsText), ["+CRUD", "+RU", "+R", "+C", "-CRUD"]);
+          assert.match(noteRules[1].aclFormula, /rec\.ACL_Lecteurs/);
+          assert.match(noteRules[3].aclFormula, /not newRec\.PointsReportes/);
+          assert.ok(rulesFor("Notes", "PointsReportes").some(rule => rule.permissionsText === "-U"));
+          assert.ok(rulesFor("Collaborateurs", "Email").some(rule => rule.permissionsText === "-U"));
+          assert.ok(rulesFor("Projets", "Responsable").some(rule => rule.permissionsText === "-U"));
+          assert.ok(rulesFor("*", "*").some(rule => rule.permissionsText === "-S"));
+          await close.click();
+          await accessTrigger.click();
+          await access.getByRole("status").getByText(/Restrictions actives/).waitFor();
+          assert.equal(await activate.isDisabled(), true);
+          assert.deepEqual(await page.evaluate(() => installDb.rules), policy);
+        }
       }
       assert.deepEqual(errors, []);
       await page.close();
     }
-    console.log("PASS optional Grist schema install, existing mapping, types and references, access failure and recovery after a lost response");
+    console.log("PASS optional Grist schema install, existing mapping, types and references, restart recovery, separate ACL preparation, conflict checks and explicit activation");
   } finally {
     await browser.close();
   }

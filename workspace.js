@@ -3568,6 +3568,9 @@
       '<h2>Tables et champs</h2>' +
       (!demo && installation && (!mappingWasSaved || installationPending)
         ? '<div class="actions"><button type="button" id="installTables">Installer les tables du suivi…</button></div>'
+        : "") +
+      (!demo && mappingWasSaved && window.workspaceAccess
+        ? '<div class="actions"><button type="button" id="configureAccess">Préparer ou activer les droits…</button></div>'
         : "") + '<p>La réouverture conserve tous vos choix, y compris les champs non mappés. La détection est relancée uniquement avec le bouton dédié. Un champ vide est facultatif, sauf Titre. Mappez les parents pour construire la hiérarchie. Les colonnes de formule sont lisibles et restent protégées en édition.</p><p>DateFin est une date précise pour le calendrier et les retards. Echeance est un texte libre (ex. « avant le Codir »). Vous pouvez ne mapper qu’un seul des deux.</p><div class="actions"><button id="detect">Détecter les champs manquants</button><button id="applyMapping">Enregistrer le mapping</button></div><div class="grid">' +
       Object.entries(schemas)
         .map(([k, s]) => {
@@ -5839,7 +5842,70 @@
       $("workspaceInstallCreate").textContent = installationPending ? "Reprendre l’installation" : "Créer les tables";
     }
   };
+  const accessDialog = $("workspaceAccess");
+  const accessStatus = $("workspaceAccessStatus");
+  let checkingAccess = false;
+  async function accessPlan() {
+    await refreshMetadata();
+    const schema = window.workspaceAccess.prepare(mapping, meta);
+    const [resources, rules, directory, shares] = await Promise.all(
+      ["_grist_ACLResources", "_grist_ACLRules", schema.tables.team, "_grist_Shares"]
+        .map(table => grist.docApi.fetchTable(table).then(rows)),
+    );
+    const policy = window.workspaceAccess.rulesPlan(schema, resources, rules);
+    if (!policy.active && shares.some(share => JSON.parse(share.options || "{}")?.publish))
+      throw Error("Le document contient un partage public de formulaire. Vérifiez ses accès dans Grist avant l’activation.");
+    let directoryError = "";
+    try { window.workspaceAccess.validateDirectory(directory, schema.email); }
+    catch (error) { directoryError = error.message; }
+    return { ...schema, ...policy, directoryError, count: directory.length };
+  }
+  function showAccessPlan(plan) {
+    $("workspaceAccessPrepare").disabled = plan.active || !plan.formulaActions.length;
+    $("workspaceAccessActivate").disabled = plan.active || !!plan.directoryError;
+    const state = plan.active ? "Restrictions actives." : plan.formulaActions.length
+      ? "Les formules sont prêtes à installer." : "Les formules sont installées.";
+    accessStatus.textContent = state + (plan.directoryError
+      ? " " + plan.directoryError : ` ${plan.count} adresse(s) vérifiée(s) dans l’annuaire.`);
+  }
+  async function manageAccess(mode) {
+    if (checkingAccess) return;
+    checkingAccess = true;
+    $("workspaceAccessPrepare").disabled = $("workspaceAccessActivate").disabled = $("workspaceAccessClose").disabled = true;
+    accessStatus.textContent = "Vérification du mapping et des règles Grist…";
+    try {
+      let plan = await accessPlan();
+      if (mode === "prepare" && !plan.active && plan.formulaActions.length) {
+        await grist.docApi.applyUserActions(plan.formulaActions);
+        plan = await accessPlan();
+      }
+      if (mode === "activate" && !plan.active && !plan.directoryError) {
+        await grist.docApi.applyUserActions([...plan.formulaActions, ...plan.actions]);
+        plan = await accessPlan();
+        if (plan.active) await load();
+      }
+      showAccessPlan(plan);
+    } catch (error) {
+      accessStatus.textContent = "Configuration des droits : " + error.message;
+    } finally {
+      checkingAccess = false;
+      $("workspaceAccessClose").disabled = false;
+    }
+  }
+  $("workspaceAccessPrepare").onclick = () => manageAccess("prepare");
+  $("workspaceAccessActivate").onclick = () => manageAccess("activate");
+  $("workspaceAccessClose").onclick = () => accessDialog.close();
+  accessDialog.addEventListener("cancel", event => {
+    if (checkingAccess) event.preventDefault();
+  });
   $("mapping").onclick = async (e) => {
+    if (e.target.id === "configureAccess") {
+      if (editing || moving || mappingSaving) return;
+      accessDialog.showModal();
+      await manageAccess("check");
+      return;
+    }
+
     if (e.target.id === "installTables") {
       if (editing || moving || mappingSaving) return;
       updateInstallationDialog();
