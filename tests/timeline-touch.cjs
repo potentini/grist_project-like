@@ -123,7 +123,7 @@ const fixture = require("./timeline-fixture.cjs");
         assert.doesNotMatch(await bar.getAttribute("class"), /touch-armed/);
         assert.equal(await page.locator("#tooltip.touch-editor.visible").count(), 0);
         await hold(bar);
-        await page.locator(".header > strong").tap();
+        await page.locator(".header").tap({ position: { x: 2, y: 2 } });
         assert.doesNotMatch(await bar.getAttribute("class"), /touch-armed/);
         await hold(bar);
         await gesture(bar, 40);

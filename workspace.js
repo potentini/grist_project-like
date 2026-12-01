@@ -214,8 +214,10 @@
     return !!field && col(kind, field)?.type === "RefList:" + cfg(links[kind][field]).table;
   }
   function isMultiLink(kind, field) {
-    return multi.has(field) || field === hierarchyParentField[kind] && hasParentList(kind) ||
-      (kind === "actions" && Object.values(actionDirectFields).includes(field) && /^RefList:/.test(col(kind, field)?.type || ""));
+    const type = col(kind, field)?.type || "";
+    if (["Projet", "Projets", "Chantier", "Chantiers", "Tache", "Taches", "PointsReportes"].includes(field) && /^Ref(List)?:/.test(type))
+      return type.startsWith("RefList:");
+    return multi.has(field);
   }
   const parentIds = raw => [...new Set(values(raw).map(Number).filter(id => id > 0))].sort((a, b) => a - b);
   function hasMultipleParents(kind, row) {
@@ -2014,7 +2016,8 @@
       const projects = k === "notes" ? noteProjects(r) : pointProjects(r);
       return projects.some(project => selected.includes(String(project.id)));
     }
-    return linkedProjects(k, r).some(project => selected.includes(String(project.id)));
+    const projects = k === "actions" ? actionFollowupProjects(r) : linkedProjects(k, r);
+    return projects.some(project => selected.includes(String(project.id)));
   }
   function matches(k, r) {
     const o = quickChoice("ownerFilter"),
@@ -4556,6 +4559,8 @@
     if (!editing || editing.k === "actions" && multiActionLinks()) return;
     const { k, r } = editing,
       form = $("editForm");
+    const inferred = editing.inferredHierarchy ||= new Set();
+    if (changed) inferred.delete(changed);
     const fields = ["projects", "streams", "tasks"].map((target) =>
       Object.keys(links[k] || {}).find(
         (f) =>
@@ -4597,34 +4602,27 @@
         el.dataset.hierarchyOptions = el.innerHTML;
     }
     const [pf, sf, tf] = fields;
+    const addAncestors = (field, candidates) => {
+      const el = control(field);
+      if (!el) return;
+      const parents = [...new Map(candidates.map(parent => [parent.id, parent])).values()];
+      const current = selected(field);
+      if (el.multiple) {
+        if (parents.length) assign(field, [...current, ...parents]);
+      } else if (parents.length === 1 && (!current.length || inferred.has(field) || k === "actions")) {
+        assign(field, parents);
+        inferred.add(field);
+      } else if (parents.length > 1 && inferred.has(field)) {
+        assign(field, []);
+        inferred.delete(field);
+      }
+    };
     if (infer || changed === sf || changed === tf) {
+      const taskStreams = selected(tf).flatMap(task => targets("tasks", task, "Chantier"));
       if (tf && (infer || changed === tf) && selected(tf).length) {
-        const parents = selected(tf).flatMap((t) =>
-          targets("tasks", t, "Chantier"),
-        );
-        assign(
-          sf,
-          control(sf)?.multiple
-            ? [...selected(sf), ...parents]
-            : parents.slice(0, 1),
-        );
+        addAncestors(sf, taskStreams);
       }
-      const parents = [
-        ...selected(sf).flatMap((stream) =>
-          targets("streams", stream, "Projet"),
-        ),
-        ...selected(tf).flatMap(task => linkedProjects("tasks", task)),
-      ];
-      const unique = [...new Map(parents.map((row) => [row.id, row])).values()];
-      if (control(pf)?.multiple) {
-        if (unique.length) assign(pf, [...selected(pf), ...unique]);
-      } else if (
-        unique.length === 1 ||
-        (changed === sf && !control(sf)?.multiple && selected(sf).length) ||
-        (changed === tf && !control(tf)?.multiple && selected(tf).length)
-      ) {
-        assign(pf, unique.slice(0, 1));
-      }
+      addAncestors(pf, [...selected(sf), ...taskStreams].flatMap(stream => targets("streams", stream, "Projet")));
     }
     const projects = selected(pf),
       streams = selected(sf);
@@ -5041,7 +5039,9 @@
             const row = (data[target] || []).find(
                 (x) => x.id === Number(childEl.value),
               ),
-              ancestor = targets(target, row, parent)[0];
+              ancestors = targets(target, row, parent);
+            if (ancestors.length > 1) continue;
+            const ancestor = ancestors[0];
             if (cfg(k).fields?.[parent] && !col(k, parent)?.isFormula)
               fields[cfg(k).fields[parent]] = ancestor
                 ? linkValue(links[k][parent], ancestor, k, parent)
@@ -5060,6 +5060,12 @@
       }
       if (!await validateParentChange(k, r, fields)) return;
       const composed = !!meetingComposer && (meetingComposer.needsTransaction() || meetingComposer.pending || editing.forwardedPointId && noteDraftScope);
+      if (!composed && MeetingPointPlan.needsHierarchyCompletion(k, r, fields, col)) {
+        const freshHierarchy = Object.fromEntries(await Promise.all(["projects", "streams", "tasks"].map(async kind => [
+          kind, cfg(kind).table ? rows(await grist.docApi.fetchTable(mappedTableId(kind))) : [],
+        ])));
+        MeetingPointPlan.completeHierarchy(k, r, fields, { fresh: freshHierarchy, cfg, col, inactive });
+      }
       const forwardColumn = k === "notes" && forwardedPointColumn();
       if (editing.forwardedPointId && (!forwardColumn || !values(fields[forwardColumn.colId]).includes(editing.forwardedPointId)))
         throw Error("Conservez le point source dans « Points reportés » ou annulez la création.");
@@ -5078,16 +5084,15 @@
             throw Error("Les points reportés ont changé dans Grist. Rouvrez la réunion avant de les modifier.");
         }
       }
-      const actionLinksToCheck = k === "actions" && multiActionLinks()
-        ? Object.values(actionDirectFields).filter(field => Object.hasOwn(fields, cfg(k).fields?.[field]))
-        : [];
-      if (!composed && r && (["notes", "points"].includes(k) || k === "actions" && (meetingComposer || actionLinksToCheck.length))) {
+      const associationsToCheck = ["notes", "points", "actions"].includes(k)
+        ? Object.keys(links[k]).filter(field => ["projects", "streams", "tasks"].includes(links[k][field]) && Object.hasOwn(fields, cfg(k).fields?.[field])) : [];
+      if (!composed && r && (["notes", "points"].includes(k) || k === "actions" && (meetingComposer || associationsToCheck.length))) {
         const fresh = rows(await grist.docApi.fetchTable(targetTable)).find(row => row.id === r.id);
         if (!fresh) throw Error("Cet élément n’existe plus. Le brouillon local est conservé.");
-        for (const field of actionLinksToCheck) {
+        for (const field of associationsToCheck) {
           const column = cfg(k).fields[field];
           if (JSON.stringify(fresh[column] ?? "") !== JSON.stringify(r[column] ?? ""))
-            throw Error("Les rattachements de cette action ont changé dans Grist. Rouvrez l’action avant de les modifier.");
+            throw Error("Les rattachements ont changé dans Grist. Rouvrez l’élément avant de les modifier.");
         }
         for (const field of ["Titre", "Nom", "Contenu", "Decision", "Commentaire"]) {
           const column = cfg(k).fields?.[field];
@@ -5454,6 +5459,7 @@
       const c = cfg(kind);
       config.levels[index + 1] = {
         tableId: c.table || "",
+        label: c.label || defaultKindNames[kind],
         nameCol: c.fields?.Titre || "",
         parentCol: "__popupParent",
         startCol: c.fields?.DateDebut || "",
@@ -5614,7 +5620,7 @@
       $("timelineTitle").textContent =
         "Timeline — " + title("projects", project);
       $("timelineFrame").src =
-        "timeline.html?projectPopup=1&v=20261201-integration";
+        "timeline.html?projectPopup=1&v=20261201-hierarchy-nav";
       $("projectTimeline").showModal();
     },
     true,
@@ -5923,6 +5929,7 @@
       old.levels[i + 1] = {
         ...(old.levels[i + 1] || {}),
         tableId: c.table || "",
+        label: c.label || defaultKindNames[k],
         nameCol: c.fields.Titre || "",
         parentCol: c.fields[k === "streams" ? "Projet" : "Chantier"] || "",
         startCol: c.fields.DateDebut || "",

@@ -91,17 +91,13 @@ const assert = require("node:assert/strict");
     await progress.dispatchEvent("change");
     await page.waitForFunction(() => window.db.Taches[0].Avancement === 0.35);
     await page.emulateMedia({ colorScheme: "dark" });
-    await page.waitForFunction(() => {
+    const colors = await page.waitForFunction(() => {
       const input = document.querySelector('tr[data-node-id="L3:src:Taches:1"] [data-field=progress]');
-      return input?.value === "35" && getComputedStyle(input).color === "rgb(35, 51, 74)";
+      if (input?.value !== "35") return false;
+      const style = getComputedStyle(input);
+      return style.color && style.backgroundColor ? [style.color, style.backgroundColor] : false;
     });
-    assert.deepEqual(
-      await progress.evaluate((el) => {
-        const s = getComputedStyle(el);
-        return [s.color, s.backgroundColor];
-      }),
-      ["rgb(35, 51, 74)", "rgb(255, 255, 255)"],
-    );
+    assert.deepEqual(await colors.jsonValue(), ["rgb(35, 51, 74)", "rgb(255, 255, 255)"]);
     assert.deepEqual(errors, []);
     console.log(
       "PASS shared hierarchical ordering, parent date fallback, undated last, priority/manual, persisted tracking/timeline/popup settings and original-repo editing",

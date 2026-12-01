@@ -9,18 +9,15 @@
     <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
     <link rel="stylesheet" href="form-theme.css?v=20261117-shared-select" />
     <link rel="stylesheet" href="meeting-followup.css?v=20261127-action-followup" />
+    <link rel="stylesheet" href="workspace-header.css?v=20261201-nav" />
   </head>
   <body>
-    <header>
-      <div>
-        <strong>Projets, notes et actions</strong
-        ><small>Un suivi partagé, du chantier à la prochaine action</small>
-      </div>
+    <header class="workspace-header">
       <nav aria-label="Vues">
         <button data-view="projects">Projets</button
         ><button data-view="notes">Notes et réunions</button
         ><button data-view="actions">À faire</button>
-        <a class="view-button" href="timeline.html">Table/Timeline</a>
+        <a class="view-button" href="timeline.html">Table / Timeline</a>
       </nav>
       <details id="phoneNav" class="phone-only">
         <summary id="phoneViewLabel">Actions</summary>
@@ -40,9 +37,11 @@
       >
         Filtres
       </button>
-      <button id="editionButton" aria-pressed="false">Édition désactivée</button
-      ><button id="mappingButton">Mapping</button
-      ><button id="refresh">Actualiser</button>
+      <div class="workspace-commands">
+        <button id="editionButton" aria-pressed="false">Édition désactivée</button>
+        <button id="mappingButton">Mapping</button>
+        <button id="refresh">Actualiser</button>
+      </div>
     </header>
     <div id="message" role="status"></div>
     <div id="phoneSearch" class="phone-only" role="search"></div>
@@ -268,10 +267,10 @@
     <script src="action-followup.js?v=20261201-followup-activity"></script>
     <script src="local-note-drafts.js?v=20261125-release"></script>
     <script src="meeting-mentions.js?v=20261201-todo"></script>
-    <script src="meeting-point-plan.js?v=20261201-todo"></script>
+    <script src="meeting-point-plan.js?v=20261201-hierarchy-nav"></script>
     <script src="workspace-defaults.js?v=20261201-todo"></script>
     <script src="workspace-install.js?v=20261201-multiple-parents"></script>
     <script src="workspace-access.js?v=20261201-todo"></script>
-    <script src="workspace.js?v=20261201-integration"></script>
+    <script src="workspace.js?v=20261201-hierarchy-nav"></script>
   </body>
 </html>

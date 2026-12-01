@@ -13,10 +13,20 @@ const fixture = require('./timeline-fixture.cjs');
       page.setDefaultTimeout(10000);
       page.on('pageerror', error => errors.push(error.message));
       await page.route('https://docs.getgrist.com/**', route => route.fulfill({ body: '' }));
-      await page.addInitScript(fixture, { shared: true });
+      await page.addInitScript(fixture, { shared: true, renamedLevels: true });
       await page.goto(new URL('timeline.html', origin).href);
       const table = page.locator('#tableView'), timeline = page.locator('#ganttContainer');
       await table.locator('.hierarchy-table').waitFor();
+      await table.getByText('Livrable', { exact: true }).first().waitFor();
+      assert.equal(await table.getByText('Étape', { exact: true }).count() > 0, true);
+      const topBar = () => page.locator('.workspace-header :is(nav,.workspace-commands)').allTextContents();
+      const topBarBounds = () => page.locator('.workspace-header > :is(nav,.workspace-commands)').evaluateAll(elements => elements.map(element => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        const header = element.closest('.workspace-header').getBoundingClientRect();
+        return [x - header.x, y - header.y, width, height].map(value => Math.round(value));
+      }));
+      const timelineHeader = (await topBar()).map(line => line.replace(/\s+/g, ''));
+      const timelineHeaderBounds = await topBarBounds();
       assert.equal(await page.locator('button[data-planning-mode=split]').getAttribute('aria-pressed'), 'true');
       assert.equal(await timeline.isVisible(), true);
       if (width > 700) {
@@ -51,6 +61,7 @@ const fixture = require('./timeline-fixture.cjs');
       assert.equal(await page.locator('#toggleDateEditBtn').getAttribute('aria-pressed'), 'true');
       const milestone = timeline.locator('.gantt-milestone[data-node-id^="L3:src:Taches:1"]').first();
       await milestone.waitFor();
+      assert.match(await timeline.locator('.task-row[data-node-id^="L3:src:Taches:1"]').first().innerText(), /Étape/);
       const shape = await milestone.evaluate(node => {
         const style = getComputedStyle(node);
         return { width: style.width, height: style.height, transform: new DOMMatrix(style.transform).a };
@@ -79,9 +90,13 @@ const fixture = require('./timeline-fixture.cjs');
       await page.locator('#colorFieldSelect').selectOption('level');
       assert.equal(await page.locator('#colorFieldSelect').inputValue(), 'level');
       if (width === 1440) {
+        await page.locator('#toggleDateEditBtn').click();
         await page.getByRole('link', { name: 'Notes et réunions' }).click();
-        await page.waitForFunction(() => document.body.dataset.currentView === 'notes');
+        await page.waitForFunction(() => document.body?.dataset.currentView === 'notes');
         assert.equal(new URL(page.url()).hash, '');
+        assert.deepEqual((await topBar()).map(line => line.replace(/\s+/g, '')), timelineHeader);
+        assert.deepEqual(await topBarBounds(), timelineHeaderBounds);
+        assert.equal(await page.locator('.workspace-header').getByText('Projets, notes et actions').count(), 0);
       }
       assert.deepEqual(errors, []);
       await page.close();

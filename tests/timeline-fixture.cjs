@@ -1,4 +1,4 @@
-module.exports = ({ shared = false } = {}) => {
+module.exports = ({ shared = false, renamedLevels = false } = {}) => {
   const tables = [
     { id: 1, tableId: "Projets" },
     { id: 2, tableId: "Chantiers" },
@@ -89,6 +89,7 @@ module.exports = ({ shared = false } = {}) => {
       k,
       {
         table: tables[i].tableId,
+        ...(renamedLevels ? { label: ["Portefeuilles", "Livrable", "Étape"][i] } : {}),
         fields: {
           Titre: "Titre",
           DateDebut: "DateDebut",

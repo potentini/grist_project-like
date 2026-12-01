@@ -104,7 +104,7 @@ const fixture = require('./mentions-fixture.cjs');
         await page.locator('#save').click();
         await page.locator('#editForm').waitFor({state:'hidden'});
         assert.equal(await page.evaluate(() => testDb.data.actions.at(-1).Chantier), 2);
-        assert.deepEqual(await page.evaluate(() => testDb.data.actions.at(-1).Projet), ['L']);
+        assert.deepEqual(await page.evaluate(() => testDb.data.actions.at(-1).Projet), ['L', 2]);
         await page.locator('#list [data-kind=actions][data-id="4"]').waitFor();
       }
       assert.deepEqual(errors, []);

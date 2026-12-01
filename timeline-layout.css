@@ -17,24 +17,12 @@
   overflow: hidden;
   padding: 8px;
 }
-.header { padding: 9px 14px; gap: 8px 14px; }
-.header-actions { order: initial; margin-inline-start: auto; }
-.planning-nav, .planning-tools, .planning-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.planning-nav a, .planning-nav [aria-current] {
-  padding: 6px 9px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  font: inherit;
-  color: var(--text);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.planning-nav a:hover { background: #edf1ff; }
-.planning-nav [aria-current] { color: var(--primary); background: #edf1ff; border-color: #b8c2f4; font-weight: 600; }
-.planning-tools { padding: 8px 12px; background: var(--card-bg); border-bottom: 1px solid var(--border); gap: 7px 12px; }
+.planning-tools, .planning-modes, .planning-history { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .planning-modes .btn[aria-pressed="true"] { color: var(--primary); background: #edf1ff; border-color: #a7b3ed; font-weight: 700; }
 .header .btn, .planning-tools .btn, .planning-display summary { border-radius: 6px; box-shadow: none; }
 .timeline-toolbar { padding: 0; gap: 5px 8px; }
+.planning-diagnostics { order: 2; flex: 1 0 100%; }
+.planning-diagnostics:not(:has(#mappingPanel:not([hidden]), #debugPanel:not([hidden]))) { display: none; }
 .planning-display { position: relative; }
 .planning-display summary { cursor: pointer; border: 1px solid var(--border); padding: 5px 8px; font-size: .79rem; }
 .planning-display[open] summary { color: var(--primary); background: #edf1ff; }
@@ -63,9 +51,27 @@ body[data-planning-mode="table"] #tableView { flex: 1; }
 .hierarchy-table :is(th,td) { border-inline-end: 0; }
 .gantt-body .grid-row.selected { background: #4338ca12; }
 .gantt-bar { box-shadow: none; }
-html[data-project-popup] .planning-nav, html[data-project-popup] .planning-brand,
-html[data-project-popup] :is(#tableAddLevel1Btn,.table-actions-cell,#toggleMappingPanelBtn,#mappingPanel,.widget-revision) { display: none !important; }
-html[data-project-popup] .header-actions { margin-inline-start: 0; }
+html[data-project-popup] .planning-nav,
+html[data-project-popup] :is(#tableAddLevel1Btn,.table-actions-cell,#toggleMappingPanelBtn,#mappingPanel) { display: none !important; }
+.hierarchy-table tr { --tier: #52647b; --tier-fill: #edf1f6; }
+.hierarchy-table tr.level-1 { --tier: #4338ca; --tier-fill: #eeedfb; }
+.hierarchy-table tr.level-2 { --tier: #137b9b; --tier-fill: #eaf3f7; }
+.hierarchy-table tr.level-3 { --tier: #087d68; --tier-fill: #e9f4f1; }
+.hierarchy-table tr.level-4 { --tier: #8d5928; --tier-fill: #f7efe8; }
+.gantt-body .grid-row.planning-tier-1 { border-block-start: 1px solid #aeb8db; }
+.gantt-body .grid-row.planning-tier-2 { border-block-start: 1px solid #d5e5ee; }
+.task-row.level-4 { border-left: 4px solid #8d5928; }
+.hierarchy-table td:first-child { border-inline-start: 3px solid var(--tier); }
+.table-level-label {
+  max-width: 100px;
+  flex: 0 0 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: var(--tier-fill);
+  color: #23334a;
+}
 @media (min-width: 701px) {
   body[data-planning-mode="split"] .planning-panes { flex-direction: row; }
   body[data-planning-mode="split"] #tableView { flex: 0 0 var(--planning-width); }

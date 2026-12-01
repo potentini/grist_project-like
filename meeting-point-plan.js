@@ -4,6 +4,58 @@ window.MeetingPointPlan = (() => {
   const same = (a, b) => JSON.stringify(comparable(a)) === JSON.stringify(comparable(b));
   const values = v => Array.isArray(v) ? v.filter((x, i) => !(i === 0 && x === 'L')) : v == null || v === '' ? [] : [v];
   const fieldsByKind = { projects: 'Projets', streams: 'Chantiers', tasks: 'Taches' };
+  const hierarchyFields = {
+    notes: { projects: 'Projet', streams: 'Chantiers', tasks: 'Taches' },
+    points: fieldsByKind,
+    actions: { projects: 'Projet', streams: 'Chantier', tasks: 'Tache' },
+  };
+  const textLists = new Set(['Projets', 'Chantiers', 'Taches']);
+  function needsHierarchyCompletion(kind, record, fields, col) {
+    const links = hierarchyFields[kind];
+    if (!links || record && !Object.values(links).some(field => Object.hasOwn(fields, col(kind, field)?.colId))) return false;
+    return ['streams', 'tasks'].some(level => {
+      const source = col(kind, links[level])?.colId;
+      return source && values(Object.hasOwn(fields, source) ? fields[source] : record?.[source]).some(Boolean);
+    });
+  }
+  function completeHierarchy(kind, record, fields, { fresh, cfg, col, inactive }) {
+    if (!needsHierarchyCompletion(kind, record, fields, col)) return;
+    const links = hierarchyFields[kind];
+    const proposed = { ...record, ...fields };
+    const read = (source, row, field, target) => {
+      const m = col(source, field);
+      if (!m || !row || !['Text', 'Ref:' + cfg(target).table, 'RefList:' + cfg(target).table].includes(m.type)) return [];
+      const tokens = values(row[m.colId]).flatMap(value => m.type === 'Text' && textLists.has(field) ? String(value).split(',').map(s => s.trim()) : [value]);
+      const rows = fresh[target] || [];
+      return tokens.flatMap(value => {
+        if (!value) return [];
+        if (m.type !== 'Text') return rows.filter(item => item.id === Number(value));
+        const found = rows.filter(item => String(item[cfg(target).fields?.Code] ?? '') === String(value));
+        return found.length === 1 ? found : [];
+      });
+    };
+    const distinct = rows => [...new Map(rows.map(row => [row.id, row])).values()];
+    const append = (target, candidates) => {
+      const field = links[target], m = col(kind, field);
+      if (!m || m.isFormula || !['Text', 'Ref:' + cfg(target).table, 'RefList:' + cfg(target).table].includes(m.type)) return;
+      const text = m.type === 'Text', list = m.type.startsWith('RefList:') || text && textLists.has(field);
+      const existing = values(proposed[m.colId]).flatMap(value => text && list ? String(value).split(',').map(s => s.trim()) : [value]).filter(Boolean);
+      const derived = distinct(candidates).filter(row => !inactive(target, row)).flatMap(row => {
+        if (!text) return [row.id];
+        const colId = cfg(target).fields?.Code, code = row[colId];
+        if (!code || String(code).includes(',')) return [];
+        return (fresh[target] || []).filter(item => String(item[colId]) === String(code)).length === 1 ? [String(code)] : [];
+      });
+      if (!derived.length || !list && (existing.length || derived.length !== 1)) return;
+      const added = derived.filter(value => !existing.some(other => String(other) === String(value)));
+      if (!added.length) return;
+      fields[m.colId] = text ? [...existing, ...added].join(', ') : list ? ['L', ...existing.map(Number), ...added] : added[0];
+    };
+    const fromTasks = read(kind, proposed, links.tasks, 'tasks').flatMap(task => read('tasks', task, 'Chantier', 'streams'));
+    const streams = distinct([...read(kind, proposed, links.streams, 'streams'), ...fromTasks]);
+    append('streams', fromTasks);
+    append('projects', streams.flatMap(stream => read('streams', stream, 'Projet', 'projects')));
+  }
   function make(ctx) {
     const { kind, record, fields, state, fresh, cfg, col } = ctx;
     const actions = [], expected = [];
@@ -60,6 +112,7 @@ window.MeetingPointPlan = (() => {
         fields[column.colId] = column.type.startsWith('RefList:') ? ['L', ...ids] : ids[0];
       }
     }
+    completeHierarchy(kind, record, fields, ctx);
     if (record) baseExpected(kind, primaryId, fields, record);
     actions.push([record ? 'UpdateRecord' : 'AddRecord', table(kind), primaryId, { ...fields }]);
     if (kind === 'actions') return { version: 1, actions, expected, primaryId, newPrimary: !record };
@@ -133,6 +186,7 @@ window.MeetingPointPlan = (() => {
         const column = requireColumn('points', field, ['Text', /^Ref:/, /^RefList:/]);
         delta[column.colId] = encode('points', field, target, selected, true);
       }
+      completeHierarchy('points', existing, delta, ctx);
       if (existing) {
         if (!block.base || !block.baseRefs) throw Error('Le point récupéré ne possède pas son état d’origine. Copiez ses textes avant de rouvrir.');
         if (Object.keys(delta).length) {
@@ -272,5 +326,5 @@ window.MeetingPointPlan = (() => {
     });
     return unchanged ? 'retry' : 'conflict';
   }
-  return { make, inspect };
+  return { make, inspect, completeHierarchy, needsHierarchyCompletion };
 })();

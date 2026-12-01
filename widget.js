@@ -79,6 +79,11 @@
   const projectPopup = document.documentElement.dataset.projectPopup === "true";
   const planningWide = matchMedia("(min-width: 701px)");
   let viewMode = planningLayout && !projectPopup ? "split" : "timeline";
+  function levelLabel(level) {
+    return String(directMappingConfig.levels[level]?.label || "").trim() || (planningLayout
+      ? ["Projet", "Chantier", "Tâche", "Action"][level - 1]
+      : LEVELS.find(info => info.level === level)?.label) || `Niveau ${level}`;
+  }
   const alignedLayout = () => planningLayout && viewMode === "split" && planningWide.matches;
   const tableExpansion = () => alignedLayout() ? expandedNodes : tableExpandedNodes;
   let timelineScopes = [];
@@ -1063,7 +1068,7 @@
   }
 
   function colorValue(node) {
-    if (colorField === "level") return `Niveau ${node.level}`;
+    if (colorField === "level") return levelLabel(node.level);
     if (colorField === "name") return node.label;
     if (colorField === "status") return node.status;
     if (colorField === "responsible") return node.responsible;
@@ -1174,11 +1179,12 @@
 
   function buildSidebarMeta(node) {
     const parts = [];
+    if (planningLayout) parts.push(levelLabel(node.level));
     if (node.aggStart || node.aggEnd) parts.push(`${formatDateShort(node.aggStart || node.aggEnd)} – ${formatDateShort(node.aggEnd || node.aggStart)}`);
     if (node.status) parts.push(node.status);
     if (node.responsible) parts.push(node.responsible);
     if (node.progress != null) parts.push(`${Number(node.progress.toFixed(10))}%`);
-    if (node.source.tableId) parts.push(`↳ ${node.source.tableId}`);
+    if (!planningLayout && node.source.tableId) parts.push(`↳ ${node.source.tableId}`);
     return parts.join(" · ");
   }
 
@@ -2131,6 +2137,7 @@
     for (let t = 0; t < tracks.length; t++) {
       const row = document.createElement("div");
       row.className = "grid-row";
+      if (planningLayout && tracks[t].node) row.classList.add(`planning-tier-${tracks[t].node.level}`);
       if (alignedLayout() && tracks[t].node) {
         row.dataset.nodeId = tracks[t].node.id;
         row.classList.toggle("selected", isNodeSelected(tracks[t].node.id));
@@ -2777,6 +2784,7 @@
       paneDivider.setAttribute("aria-orientation", alignedLayout() ? "vertical" : "horizontal");
       paneDivider.setAttribute("aria-label", alignedLayout() ? "Largeur du tableau" : "Hauteur du tableau");
       if (tableAddLevel1Btn) tableAddLevel1Btn.disabled = !canAddLevel(1);
+      if (tableAddLevel1Btn) tableAddLevel1Btn.textContent = `+ ${levelLabel(1)}`;
       updateEditButtons();
       renderTableFieldSelect();
       updateTimelineDateSortSelect();
@@ -3042,22 +3050,25 @@
     const header = tableFields.map(renderTableHeaderCell).join("") + '<th style="width:180px">Actions</th>';
     const body = rows.map((node) => {
       const color = getColorForNode(node);
-      const pad = 10 + (node.level - 1) * 24;
+      const pad = 10 + (node.level - 1) * (planningLayout ? 17 : 24);
+      const tier = planningLayout
+        ? `<span class="table-level-label" title="${escapeHtml(levelLabel(node.level))}">${escapeHtml(levelLabel(node.level))}</span>`
+        : `<span class="table-level-label">N${node.level}</span>`;
       const toggle = `<button type="button" class="table-expander" data-table-toggle="${escapeHtml(node.id)}" ${node.children.length ? `aria-expanded="${isNodeExpanded(node, tableExpansion())}" aria-label="${isNodeExpanded(node, tableExpansion()) ? "Plier" : "Déplier"} ${escapeHtml(node.label)}"` : "disabled"}>${node.children.length ? (isNodeExpanded(node, tableExpansion()) ? "▾" : "▸") : ""}</button>`;
       const cells = tableFields.map((col, index) => {
         if (col.field === "name") {
-          const nameCell = `<div class="table-name-cell" style="padding-left:${pad}px">${toggle}<span class="level-pill" style="background:${escapeHtml(color)}"></span>${buildTableInput(node, "name")}</div>`;
+          const nameCell = `<div class="table-name-cell" style="padding-left:${pad}px">${toggle}${tier}<span class="level-pill" style="background:${escapeHtml(color)}"></span>${buildTableInput(node, "name")}</div>`;
           return `<td>${nameCell}</td>`;
         }
         if (index === 0) {
-          const labelCell = `<div class="table-name-cell" style="padding-left:${pad}px"><span class="level-pill" style="background:${escapeHtml(color)}"></span>${toggle}<span class="table-level-label">N${node.level}</span>${buildTableInput(node, col.field)}</div>`;
+          const labelCell = `<div class="table-name-cell" style="padding-left:${pad}px">${toggle}${tier}<span class="level-pill" style="background:${escapeHtml(color)}"></span>${buildTableInput(node, col.field)}</div>`;
           return `<td>${labelCell}</td>`;
         }
         return `<td>${buildTableInput(node, col.field)}</td>`;
       });
       const canAddChild = node.level < 3 && canAddLevel(node.level + 1);
       const addAction = node.level < 3
-        ? `<button type="button" class="btn btn-small row-add-btn" data-add-child="${escapeHtml(node.id)}" ${canAddChild ? "" : "disabled"}>+ Niveau ${node.level + 1}</button>`
+        ? `<button type="button" class="btn btn-small row-add-btn" data-add-child="${escapeHtml(node.id)}" ${canAddChild ? "" : "disabled"}>+ ${escapeHtml(levelLabel(node.level + 1))}</button>`
         : "";
       const deleteAction = `<button type="button" class="btn btn-small row-delete-btn" data-delete-node="${escapeHtml(node.id)}" ${canDeleteNode(node) ? "" : "disabled"}>Supprimer</button>`;
       return `<tr class="level-${node.level}${isNodeSelected(node.id) ? " selected" : ""}" data-node-id="${escapeHtml(node.id)}">${cells.join("")}<td class="table-actions-cell">${addAction}${deleteAction}</td></tr>`;
@@ -3120,7 +3131,7 @@
       ? "Configurez la table et la colonne titre du niveau 1, puis autorisez l’édition."
       : `Configurez la table, la colonne titre et le parent du niveau ${level}, puis autorisez l’édition.`);
     const cfg = directMappingConfig.levels[level];
-    const fields = { [cfg.nameCol]: `Nouveau niveau ${level}` };
+    const fields = { [cfg.nameCol]: planningLayout ? `Nouvel élément · ${levelLabel(level)}` : `Nouveau niveau ${level}` };
     if (level > 1) fields[cfg.parentCol] = parentValueForAdd(level, parentNode);
     await grist.docApi.applyUserActions([["AddRecord", cfg.tableId, null, fields]]);
     undoEdits.length=redoEdits.length=0;syncHistoryButtons();
@@ -3554,6 +3565,7 @@
     renderTimelinePane();
   });
   toggleDateEditBtn.addEventListener("click", toggleEditing);
+  document.getElementById("timelineRefresh")?.addEventListener("click", () => scheduleDirectMappingRefresh("write"));
   tableToggleEditBtn?.addEventListener("click", () => {
     tableAllowEditing = !tableAllowEditing;
     if (document.documentElement.dataset.projectPopup === "true") {
@@ -3647,7 +3659,7 @@
       const dateTypes = ["Date", "DateTime"];
       const refTypes = ["Ref", "RefList", "Int", "Numeric"];
       const parentRow = levelInfo.level === 1 ? "" : `
-        <div class="row"><label>${escapeHtml(levelInfo.label)} — parent niveau ${levelInfo.level - 1}</label><select data-direct-level="${levelInfo.level}" data-direct-field="parentCol">${columnOptionsHtml(tableId, cfg.parentCol, { onlyTypes: refTypes })}</select></div>`;
+        <div class="row"><label>${escapeHtml(levelLabel(levelInfo.level))} — parent ${escapeHtml(levelLabel(levelInfo.level - 1))}</label><select data-direct-level="${levelInfo.level}" data-direct-field="parentCol">${columnOptionsHtml(tableId, cfg.parentCol, { onlyTypes: refTypes })}</select></div>`;
       const extraRows = (cfg.extraFields || []).map((extra) => `
         <div class="row mapping-extra-row" data-extra-id="${escapeHtml(extra.id)}">
           <label>Champ libre</label>
@@ -3659,7 +3671,7 @@
         </div>`).join("");
       return `
         <fieldset class="mapping-level">
-          <legend>${escapeHtml(levelInfo.label)}${levelInfo.required ? " (racine)" : ""}</legend>
+          <legend>${escapeHtml(levelLabel(levelInfo.level))}${levelInfo.required ? " (racine)" : ""}</legend>
           <div class="row"><label>Table source</label><select data-direct-level="${levelInfo.level}" data-direct-field="tableId">${tableOptionsHtml(tableId)}</select></div>
           ${parentRow}
           <div class="row"><label>Titre</label><select data-direct-level="${levelInfo.level}" data-direct-field="nameCol">${columnOptionsHtml(tableId, cfg.nameCol)}</select></div>
@@ -3810,15 +3822,18 @@
     flatTracks=[];
     const widgetState = options?.[WIDGET_STATE_OPTION_KEY];
     const optionMapping = options?.[DIRECT_MAPPING_OPTION_KEY];
+    const tracking = options?.projectWorkspaceMappingV1;
+    const projectsTab = document.querySelector("[data-planning-projects]");
+    if (projectsTab) projectsTab.textContent = tracking?.projects?.label || "Projets";
     let shouldRender = true;
 
     if (optionMapping) {
       const previousMappingSignature = directMappingSignature();
       directMappingConfig = normalizeDirectMappingConfig(optionMapping);
-      const tracking=options?.projectWorkspaceMappingV1;
       for(const [i,kind] of ['projects','streams','tasks'].entries()) {
         const source=tracking?.[kind],config=directMappingConfig.levels[i+1];
         if(!source || source.table!==config?.tableId)continue;
+        config.label = source.label || "";
         for(const [property,field,alias] of [['orderCol','Ordre','order'],['priorityCol','Priorite','priority']]) {
           const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/gi,'').toLowerCase();
           const col=source.fields?.[field] || Object.values(source.fields||{}).find(id=>[normalize(field),alias].includes(normalize(id))) || (source.extraFields||[]).filter(extra=>[normalize(field),alias].includes(normalize(extra.label))).map(extra=>source.fields?.[extra.id]).find(Boolean);
