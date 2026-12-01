@@ -75,7 +75,12 @@
   let compactChildren = false;
   let allowEditing = false;
   let tableAllowEditing = false;
-  let viewMode = "timeline";
+  const planningLayout = document.documentElement.dataset.planningLayout === "true";
+  const projectPopup = document.documentElement.dataset.projectPopup === "true";
+  const planningWide = matchMedia("(min-width: 701px)");
+  let viewMode = planningLayout && !projectPopup ? "split" : "timeline";
+  const alignedLayout = () => planningLayout && viewMode === "split" && planningWide.matches;
+  const tableExpansion = () => alignedLayout() ? expandedNodes : tableExpandedNodes;
   let timelineScopes = [];
   let tableSelection = new Set();
   let tableSelectionAnchor = null;
@@ -153,6 +158,9 @@
   const tableFieldSelectBtn = document.getElementById("tableFieldSelectBtn");
   const tableFieldSelect = document.getElementById("tableFieldSelect");
   const zoomControlsEl = document.querySelector(".zoom-controls");
+  const planningModeButtons = [...document.querySelectorAll("[data-planning-mode]")];
+  const planningDisplay = document.querySelector(".planning-display");
+  const ganttBody = document.querySelector(".gantt-body");
 
   const dragState = {
     active: false,
@@ -184,6 +192,7 @@
     return {
       zoomMode,
       rangeLayoutVersion: 2,
+      ...(planningLayout ? { planningLayoutVersion: 1 } : {}),
       colorField,
       labelsVisible,
       compactChildren,
@@ -209,18 +218,22 @@
     if (typeof s.labelsVisible === "boolean") labelsVisible = s.labelsVisible;
     if (typeof s.compactChildren === "boolean") compactChildren = s.compactChildren;
     if(document.documentElement.dataset.phoneProject==='true') {
-      labelsVisible=true;
       compactChildren=false;
     }
     if (typeof s.allowEditing === "boolean") allowEditing = s.allowEditing;
     else if (typeof s.allowTimelineDateEdit === "boolean") allowEditing = s.allowTimelineDateEdit;
     const savedViewMode = s.selectedViewMode || s.viewMode;
-    if (includeViewMode && (savedViewMode === "table" || savedViewMode === "timeline")) viewMode = savedViewMode;
+    if (includeViewMode && (savedViewMode === "table" || savedViewMode === "timeline" || planningLayout && savedViewMode === "split"))
+      viewMode = planningLayout && !projectPopup && !s.planningLayoutVersion && savedViewMode === "timeline" ? "split" : savedViewMode;
     const savedTimelineSortField = s.timelineSortField || s.tableSortField;
     if (isValidDateSortField(savedTimelineSortField)) timelineSortField = savedTimelineSortField;
     if (Array.isArray(s.tableVisibleFields)) tableVisibleFields = sanitizeTableVisibleFields(s.tableVisibleFields);
     if (s.tableColumnFilters && typeof s.tableColumnFilters === "object") tableColumnFilters = sanitizeTableColumnFilters(s.tableColumnFilters);
     tableAllowEditing = typeof s.tableAllowEditing === "boolean" ? s.tableAllowEditing : allowEditing;
+    if (planningLayout) {
+      if (!s.planningLayoutVersion && allowEditing !== tableAllowEditing) allowEditing = false;
+      tableAllowEditing = allowEditing;
+    }
     if (s.expandedNodes && typeof s.expandedNodes === "object") expandedNodes = { ...s.expandedNodes };
     const savedTableExpansion = s.tableExpandedNodes ?? s.expandedNodes;
     if (savedTableExpansion && typeof savedTableExpansion === "object") tableExpandedNodes = { ...savedTableExpansion };
@@ -886,7 +899,7 @@
       if (root) roots.add(root);
     }
     if (!roots.size && treeRoots.length) roots.add([...treeRoots].sort(sortNodes)[0]);
-    const nextScopes = [...roots].sort(compareNodesForTimeline);
+    const nextScopes = (alignedLayout() ? [...treeRoots] : [...roots]).sort(compareNodesForTimeline);
     reset ||= nextScopes.length !== timelineScopes.length
       || nextScopes.some((root, index) => root.id !== timelineScopes[index].id);
     timelineScopes = nextScopes;
@@ -898,6 +911,10 @@
   }
 
   function buildTracks() {
+    if (alignedLayout()) {
+      flatTracks = visibleTableRows().map(node => ({ kind: "node", node }));
+      return flatTracks;
+    }
     const tracks = [];
     function walk(node) {
       const children = sortedTimelineChildren(node);
@@ -1068,9 +1085,9 @@
     if (colorField === "level") return node.level === 1 ? "#4f46e5" : node.level === 2 ? "#0ea5e9" : "#10b981";
     if (colorField === "status") {
       const s = String(node.status || "").trim().toLowerCase();
-      if (["fait", "terminé", "termine", "done", "clos", "clôturé", "cloture"].includes(s)) return "#10b981";
-      if (["en cours", "ongoing", "started"].includes(s)) return "#3b82f6";
-      if (["bloqué", "bloque", "blocked"].includes(s)) return "#ef4444";
+      if (["fait", "terminé", "termine", "done", "clos", "clôturé", "cloture"].includes(s)) return planningLayout ? "#07856f" : "#10b981";
+      if (["en cours", "ongoing", "started"].includes(s)) return planningLayout ? "#5145cd" : "#3b82f6";
+      if (["bloqué", "bloque", "blocked"].includes(s)) return planningLayout ? "#b43d54" : "#ef4444";
       if (["à faire", "a faire", "todo", "non démarré", "non demarre"].includes(s)) return "#64748b";
     }
     return PALETTE[hashStringToInt(colorValue(node)) % PALETTE.length];
@@ -2114,6 +2131,10 @@
     for (let t = 0; t < tracks.length; t++) {
       const row = document.createElement("div");
       row.className = "grid-row";
+      if (alignedLayout() && tracks[t].node) {
+        row.dataset.nodeId = tracks[t].node.id;
+        row.classList.toggle("selected", isNodeSelected(tracks[t].node.id));
+      }
       row.style.width = containerWidth + "px";
       timelineGridEl.appendChild(row);
     }
@@ -2626,7 +2647,7 @@
   function updateExpandAllButton() {
     for (const [button, nodes, expansion] of [
       [expandAllBtn, scopedTimelineNodes(), expandedNodes],
-      [tableExpandAllBtn, allRecords, tableExpandedNodes]
+      [tableExpandAllBtn, allRecords, tableExpansion()]
     ]) {
       if (!button) continue;
       const parents = nodes.filter((node) => node.children.length);
@@ -2645,7 +2666,7 @@
       if (!button) continue;
       if (document.documentElement.dataset.projectPopup === "true") button.disabled = false;
       button.setAttribute("aria-pressed", String(enabled));
-      button.textContent = enabled ? "Édition autorisée" : "Édition bloquée";
+      button.textContent = planningLayout ? (enabled ? "Édition activée" : "Édition désactivée") : (enabled ? "Édition autorisée" : "Édition bloquée");
       button.classList.toggle("active", enabled);
     }
   }
@@ -2655,7 +2676,10 @@
   }
 
   function isNodeSelected(id) {
-    return selectedNodeId === id || tableSelection.has(id);
+    if (selectedNodeId === id || tableSelection.has(id)) return true;
+    if (!planningLayout || !selectedNodeId) return false;
+    const source = nodeById.get(id)?.source, selected = nodeById.get(selectedNodeId)?.source;
+    return !!source?.tableId && source.rowId != null && source.tableId === selected?.tableId && source.rowId === selected.rowId;
   }
 
   function applyNodeSelectionClasses() {
@@ -2678,7 +2702,7 @@
   function selectNodeLocally(node) {
     if (!node) return;
     selectedNodeId = node.id;
-    for (const ancestor of ancestorChainForNode(node).slice(0, -1)) tableExpandedNodes[ancestor.id] = true;
+    for (const ancestor of ancestorChainForNode(node).slice(0, -1)) tableExpansion()[ancestor.id] = true;
     TableView.renderTableView();
     applyNodeSelectionClasses();
     hierarchyTableWrapEl?.querySelector(`tr[data-node-id="${CSS.escape(node.id)}"]`)?.scrollIntoView({ block: "nearest" });
@@ -2718,7 +2742,7 @@
       visibleEnd = range.end;
       keepOrRecomputeVisibleRange();
     }
-    if (viewMode === "timeline") {
+    if (viewMode !== "table") {
       renderTimelinePane();
       updateExpandAllButton();
       if (selectedNodeId) taskListEl.querySelector(`[data-node-id="${CSS.escape(nodeId)}"]`)?.scrollIntoView({ block: "nearest" });
@@ -2734,6 +2758,30 @@
   }
 
   function updateViewModeButtons() {
+    if (planningLayout) {
+      const showTimeline = viewMode !== "table", showTable = viewMode !== "timeline";
+      document.body.dataset.planningMode = viewMode;
+      for (const button of planningModeButtons) {
+        button.setAttribute("aria-pressed", String(button.dataset.planningMode === viewMode));
+        if (button.dataset.planningMode === "split") button.textContent = planningWide.matches ? "Côte à côte" : "Vue combinée";
+      }
+      ganttContainer.hidden = !showTimeline;
+      tableViewEl.hidden = !showTable;
+      paneDivider.hidden = viewMode !== "split";
+      tableToolbarActionsEl.hidden = !showTable;
+      zoomControlsEl.closest(".timeline-toolbar").hidden = !showTimeline;
+      for (const control of [toggleLabelsBtn, colorFieldSelect.parentElement]) control.hidden = !showTimeline;
+      toggleLabelsBtn.textContent = labelsVisible ? "Masquer les libellés" : "Afficher les libellés";
+      for (const control of [expandAllBtn, toggleSidebarBtn, groupChildrenBtn]) control.hidden = !showTimeline || alignedLayout();
+      tableFieldPickerEl.hidden = !showTable;
+      paneDivider.setAttribute("aria-orientation", alignedLayout() ? "vertical" : "horizontal");
+      paneDivider.setAttribute("aria-label", alignedLayout() ? "Largeur du tableau" : "Hauteur du tableau");
+      if (tableAddLevel1Btn) tableAddLevel1Btn.disabled = !canAddLevel(1);
+      updateEditButtons();
+      renderTableFieldSelect();
+      updateTimelineDateSortSelect();
+      return;
+    }
     timelineViewBtn?.setAttribute("aria-pressed", String(viewMode === "timeline"));
     if (timelineViewBtn) timelineViewBtn.textContent = viewMode === "timeline" ? "Masquer la timeline" : "Afficher la timeline";
     if (ganttContainer) ganttContainer.hidden = viewMode !== "timeline";
@@ -2834,12 +2882,12 @@
       const matchesSubtree = !filtered || matchesSelf || (node.children || []).some(subtreeMatchesTableFilters) || selectedPath.has(node.id);
       if (!matchesSubtree) return;
       rows.push(node);
-      const expanded = filtered || isNodeExpanded(node, tableExpandedNodes);
-      for (const child of sortedDefaultChildren(node)) {
+      const expanded = filtered || isNodeExpanded(node, tableExpansion());
+      for (const child of (alignedLayout() ? sortedTimelineChildren(node) : sortedDefaultChildren(node))) {
         if (expanded || hasLinkedSelectionInSubtree(child)) walk(child);
       }
     }
-    [...treeRoots].sort(sortNodes).forEach((root) => walk(root));
+    [...treeRoots].sort(alignedLayout() ? compareNodesForTimeline : sortNodes).forEach(walk);
     return rows;
   }
 
@@ -2911,7 +2959,10 @@
   function visibleTableFieldDefs() {
     const byField = new Map(allTableFieldDefs().map((field) => [field.field, field]));
     tableVisibleFields = sanitizeTableVisibleFields(tableVisibleFields);
-    return tableVisibleFields.map((field) => byField.get(field)).filter(Boolean);
+    const fields = alignedLayout()
+      ? [...new Set(["name", "status"].filter(field => tableVisibleFields.includes(field)).concat(tableVisibleFields))]
+      : tableVisibleFields;
+    return fields.map(field => byField.get(field)).filter(Boolean);
   }
 
   function tableFieldEditable(node, field) {
@@ -2992,10 +3043,10 @@
     const body = rows.map((node) => {
       const color = getColorForNode(node);
       const pad = 10 + (node.level - 1) * 24;
-      const toggle = `<button type="button" class="table-expander" data-table-toggle="${escapeHtml(node.id)}" ${node.children.length ? "" : "disabled"}>${node.children.length ? (isNodeExpanded(node, tableExpandedNodes) ? "▾" : "▸") : ""}</button>`;
+      const toggle = `<button type="button" class="table-expander" data-table-toggle="${escapeHtml(node.id)}" ${node.children.length ? `aria-expanded="${isNodeExpanded(node, tableExpansion())}" aria-label="${isNodeExpanded(node, tableExpansion()) ? "Plier" : "Déplier"} ${escapeHtml(node.label)}"` : "disabled"}>${node.children.length ? (isNodeExpanded(node, tableExpansion()) ? "▾" : "▸") : ""}</button>`;
       const cells = tableFields.map((col, index) => {
         if (col.field === "name") {
-          const nameCell = `<div class="table-name-cell" style="padding-left:${pad}px"><span class="level-pill" style="background:${escapeHtml(color)}"></span>${toggle}<span class="table-level-label">N${node.level}</span>${buildTableInput(node, "name")}</div>`;
+          const nameCell = `<div class="table-name-cell" style="padding-left:${pad}px">${toggle}<span class="level-pill" style="background:${escapeHtml(color)}"></span>${buildTableInput(node, "name")}</div>`;
           return `<td>${nameCell}</td>`;
         }
         if (index === 0) {
@@ -3096,7 +3147,7 @@
     }
     initColorFieldSelect();
     TableView.renderTableView();
-    if (viewMode === "timeline") renderTimelinePane();
+    if (viewMode !== "table") renderTimelinePane();
     refreshTableInfo();
     updateExpandAllButton();
   }
@@ -3114,12 +3165,17 @@
       TimelineView.buildHeaders();
       TimelineView.renderTimeline();
     }
+    if (alignedLayout()) {
+      document.body.style.setProperty("--planning-axis-height", `${timelineHeaderEl.parentElement.offsetHeight}px`);
+      document.body.style.setProperty("--planning-legend-height", `${ganttContainer.querySelector(".legend").offsetHeight}px`);
+      ganttBody.scrollTop = hierarchyTableWrapEl.scrollTop;
+    }
   }
 
   function setViewMode(mode) {
     viewMode = mode;
     updateViewModeButtons();
-    if (mode === "timeline") refreshTimelineRange();
+    if (mode !== "table") refreshTimelineRange();
     hideTooltip();
     saveState();
     render();
@@ -3128,9 +3184,9 @@
   function toggleEditing() {
     allowEditing = !allowEditing;
     if(allowEditing&&matchMedia('(pointer: coarse)').matches)showToast('Appui court : données. Appui long : déplacer ou ajuster les dates.','success');
-    if (document.documentElement.dataset.projectPopup === "true") {
+    if (planningLayout || projectPopup) {
       tableAllowEditing = allowEditing;
-      grist.setPopupEditing(allowEditing);
+      if (projectPopup) grist.setPopupEditing(allowEditing);
       renderTableView();
     }
     updateEditButtons();
@@ -3144,13 +3200,13 @@
 
   function toggleAllNodes(inTable) {
     const nodes = inTable ? allRecords : scopedTimelineNodes();
-    const expansion = inTable ? tableExpandedNodes : expandedNodes;
+    const expansion = inTable ? tableExpansion() : expandedNodes;
     const parents = nodes.filter((node) => node.children.length);
     const shouldExpand = !parents.every((node) => isNodeExpanded(node, expansion));
     for (const node of parents) expansion[node.id] = shouldExpand;
     saveState();
     if (inTable) renderTableView();
-    else renderTimelinePane();
+    if (!inTable || alignedLayout()) renderTimelinePane();
     updateExpandAllButton();
   }
 
@@ -3182,6 +3238,7 @@
         delete tableColumnFilters[filterAll.dataset.tableFilterAll];
         saveState();
         renderTableView();
+        if (alignedLayout()) renderTimelinePane();
         return;
       }
 
@@ -3191,6 +3248,7 @@
         delete tableColumnFilters[filterClear.dataset.tableFilterClear];
         saveState();
         renderTableView();
+        if (alignedLayout()) renderTimelinePane();
         return;
       }
 
@@ -3205,9 +3263,11 @@
       if (toggle) {
         const node = nodeById.get(toggle.dataset.tableToggle);
         if (!node) return;
-        tableExpandedNodes[node.id] = !isNodeExpanded(node, tableExpandedNodes);
+        const expansion = tableExpansion();
+        expansion[node.id] = !isNodeExpanded(node, expansion);
         saveState();
         renderTableView();
+        if (alignedLayout()) renderTimelinePane();
         updateExpandAllButton();
         return;
       }
@@ -3259,6 +3319,7 @@
         openTableFilterField = field;
         saveState();
         renderTableView();
+        if (alignedLayout()) renderTimelinePane();
         return;
       }
 
@@ -3342,22 +3403,46 @@
     document.body.style.setProperty("--table-height", `${next}px`);
     paneDivider.setAttribute("aria-valuenow", String(Math.round(100 * next / (available || 1))));
   }
+  function setTablePaneWidth(width) {
+    const panes = tableViewEl.parentElement;
+    const available = panes.clientWidth;
+    const fraction = Math.max(.28, Math.min(.68, width / available));
+    document.body.style.setProperty("--planning-width", `${fraction * 100}%`);
+    paneDivider.setAttribute("aria-valuenow", String(Math.round(fraction * 100)));
+    if (allRecords.length) renderTimelinePane();
+  }
 
   paneDivider?.addEventListener("pointerdown", (event) => {
     if (event.button === 0) paneDivider.setPointerCapture(event.pointerId);
   });
   paneDivider?.addEventListener("pointermove", (event) => {
     if (paneDivider.hasPointerCapture(event.pointerId)) {
-      setTablePaneHeight(event.clientY - tableViewEl.getBoundingClientRect().top);
+      const bounds = tableViewEl.getBoundingClientRect();
+      if (alignedLayout()) setTablePaneWidth(event.clientX - bounds.left);
+      else setTablePaneHeight(event.clientY - bounds.top);
     }
   });
   paneDivider?.addEventListener("keydown", (event) => {
+    if (alignedLayout()) {
+      if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      event.preventDefault();
+      setTablePaneWidth(tableViewEl.getBoundingClientRect().width + (event.key === "ArrowLeft" ? -24 : 24));
+      return;
+    }
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
     event.preventDefault();
     setTablePaneHeight(tableViewEl.getBoundingClientRect().height + (event.key === "ArrowUp" ? -24 : 24));
   });
 
   timelineViewBtn?.addEventListener("click", () => Controller.setViewMode(viewMode === "timeline" ? "table" : "timeline"));
+  for (const button of planningModeButtons) button.addEventListener("click", () => setViewMode(button.dataset.planningMode));
+  if (planningLayout) {
+    for (const [source, target] of [[hierarchyTableWrapEl, ganttBody], [ganttBody, hierarchyTableWrapEl]]) {
+      source.addEventListener("scroll", () => {
+        if (alignedLayout() && target.scrollTop !== source.scrollTop) target.scrollTop = source.scrollTop;
+      }, { passive: true });
+    }
+  }
   addLevel1Btn?.addEventListener("click", Controller.handleAddLevel1);
   TableView.bindHandlers();
 
@@ -3457,7 +3542,8 @@
   });
   toggleLabelsBtn.addEventListener("click", () => {
     labelsVisible = !labelsVisible;
-    toggleLabelsBtn.textContent = labelsVisible ? "Masquer labels" : "Afficher labels";
+    toggleLabelsBtn.textContent = planningLayout
+      ? (labelsVisible ? "Masquer les libellés" : "Afficher les libellés") : (labelsVisible ? "Masquer labels" : "Afficher labels");
     saveState();
     renderTimelinePane();
   });
@@ -3481,6 +3567,7 @@
   });
   for(const [id,scope] of [['projectSortSelect','projects'],['timelineDateSortSelect','children']])document.getElementById(id)?.addEventListener('change',async(event)=>{
     hierarchySort={...hierarchySort,[scope]:event.target.value};flatTracks=[];
+    if (planningDisplay) planningDisplay.open = false;
     render();
     try {await grist.setOption(HierarchySort.key,hierarchySort);}catch(error){showToast(error.message,'error');}
   });
@@ -3495,7 +3582,12 @@
     refreshTimelineRange();
     render();
   });
-  colorFieldSelect.addEventListener("change", (e) => { colorField = e.target.value; saveState(); renderTimelinePane(); });
+  colorFieldSelect.addEventListener("change", (e) => {
+    colorField = e.target.value;
+    if (planningDisplay) planningDisplay.open = false;
+    saveState();
+    render();
+  });
   tableFieldSelectBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
     const isOpen = tableFieldSelectBtn.getAttribute("aria-expanded") === "true";
@@ -3510,8 +3602,10 @@
     pruneHiddenTableFilters();
     saveState();
     renderTableView();
+    if (alignedLayout()) renderTimelinePane();
   });
   document.addEventListener("click", (e) => {
+    if (planningDisplay?.open && !planningDisplay.contains(e.target)) planningDisplay.open = false;
     if (!hierarchyTableWrapEl?.contains(e.target)) {
       openTableFilterField = null;
       if (hierarchyTableWrapEl?.querySelector(".table-column-filter.open")) renderTableView();
@@ -3521,9 +3615,27 @@
     if (tableFieldSelect) tableFieldSelect.hidden = true;
     tableFieldPickerEl?.classList.remove("open");
   });
+  planningDisplay?.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !planningDisplay.open) return;
+    event.preventDefault();
+    planningDisplay.open = false;
+    planningDisplay.querySelector("summary").focus();
+  });
+  function positionPlanningDisplay() {
+    if (!planningDisplay?.open) return;
+    const options = planningDisplay.querySelector(".display-options");
+    const shift = Math.min(0, innerWidth - 8 - planningDisplay.getBoundingClientRect().left - options.offsetWidth);
+    options.style.setProperty("--display-shift", `${shift}px`);
+  }
+  planningDisplay?.addEventListener("toggle", positionPlanningDisplay);
   window.addEventListener("resize", () => {
+    positionPlanningDisplay();
     if (!allRecords.length) return;
     if (zoomMode === "day") keepOrRecomputeVisibleRange();
+    render();
+  });
+  if (planningLayout) planningWide.addEventListener("change", () => {
+    if (viewMode === "split" && allRecords.length) refreshTimelineRange();
     render();
   });
 

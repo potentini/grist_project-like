@@ -5215,6 +5215,13 @@
         noteDraftScope = typeof docId === "string" && docId ? JSON.stringify([host, docId]) : null;
       } catch { noteDraftScope = null; }
       readWorkspaceLocation();
+      const requestedView = new URLSearchParams(location.hash.slice(1)).get("view");
+      if (["projects", "notes", "actions"].includes(requestedView)) {
+        if (pendingWorkspaceLocation && requestedView !== view)
+          pendingWorkspaceLocation = { ...pendingWorkspaceLocation, selection: null, scroll: null, phoneDetail: false };
+        setTrackingView(requestedView);
+        history.replaceState(history.state, "", location.pathname + location.search);
+      }
       readInstallation();
       await refreshMetadata();
       mapping = mappingWasSaved ? mapping : detect(mapping);
@@ -5607,7 +5614,7 @@
       $("timelineTitle").textContent =
         "Timeline — " + title("projects", project);
       $("timelineFrame").src =
-        "timeline.html?projectPopup=1&v=20261201-shared-timeline";
+        "timeline.html?projectPopup=1&v=20261201-integration";
       $("projectTimeline").showModal();
     },
     true,

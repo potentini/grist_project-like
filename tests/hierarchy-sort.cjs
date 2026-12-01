@@ -55,6 +55,7 @@ const assert = require("node:assert/strict");
           rows.map((r) => Number(r.dataset.nodeId.split(":").pop())),
         );
     assert.deepEqual(await timelineTasks(), [2, 1, 3]);
+    await page.locator(".planning-display summary").click();
     await page.locator("#timelineDateSortSelect").selectOption("manual");
     assert.deepEqual(await timelineTasks(), [1, 2, 3]);
     await page.goto(tracking);
@@ -65,6 +66,7 @@ const assert = require("node:assert/strict");
     await page.locator("#editionButton").click();
     await page.locator("[data-project-timeline]").click();
     const popup = page.frameLocator("#timelineFrame");
+    await popup.locator(".planning-display summary").click();
     await popup.locator("#timelineDateSortSelect").waitFor();
     await popup.locator("#timelineDateSortSelect").selectOption("end");
     await page.locator("#timelineClose").click();
@@ -89,6 +91,10 @@ const assert = require("node:assert/strict");
     await progress.dispatchEvent("change");
     await page.waitForFunction(() => window.db.Taches[0].Avancement === 0.35);
     await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForFunction(() => {
+      const input = document.querySelector('tr[data-node-id="L3:src:Taches:1"] [data-field=progress]');
+      return input?.value === "35" && getComputedStyle(input).color === "rgb(35, 51, 74)";
+    });
     assert.deepEqual(
       await progress.evaluate((el) => {
         const s = getComputedStyle(el);

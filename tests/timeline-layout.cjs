@@ -1,0 +1,91 @@
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const fixture = require('./timeline-fixture.cjs');
+
+(async () => {
+  const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] });
+  const origin = new URL(process.env.TEST_ORIGIN || 'http://127.0.0.1:8766/');
+  try {
+    for (const width of [1440, 768, 390]) {
+      const touch = width < 1000;
+      const page = await browser.newPage({ viewport: { width, height: 900 }, screen: { width, height: 900 }, hasTouch: touch, isMobile: width === 390 });
+      const errors = [];
+      page.setDefaultTimeout(10000);
+      page.on('pageerror', error => errors.push(error.message));
+      await page.route('https://docs.getgrist.com/**', route => route.fulfill({ body: '' }));
+      await page.addInitScript(fixture, { shared: true });
+      await page.goto(new URL('timeline.html', origin).href);
+      const table = page.locator('#tableView'), timeline = page.locator('#ganttContainer');
+      await table.locator('.hierarchy-table').waitFor();
+      assert.equal(await page.locator('button[data-planning-mode=split]').getAttribute('aria-pressed'), 'true');
+      assert.equal(await timeline.isVisible(), true);
+      if (width > 700) {
+        const aligned = await page.evaluate(() => {
+          const table = [...document.querySelectorAll('tbody tr[data-node-id]')];
+          const tracks = [...document.querySelectorAll('.grid-row[data-node-id]')];
+          return table.length === tracks.length && table.every((row, i) => row.dataset.nodeId === tracks[i].dataset.nodeId &&
+            Math.abs(row.getBoundingClientRect().top - tracks[i].getBoundingClientRect().top) < 1);
+        });
+        assert.equal(aligned, true);
+        await table.locator('tr[data-node-id="L1:src:Projets:1"] [data-table-toggle]').click();
+        assert.equal(await timeline.locator('.grid-row[data-node-id]').count(), await table.locator('tbody tr').count());
+        await table.locator('tr[data-node-id="L1:src:Projets:1"] [data-table-toggle]').click();
+        await table.locator('tr[data-node-id^="L3:src:Taches:1"]').first().locator('td').first().click();
+        assert.equal(await table.locator('tr.selected[data-node-id^="L3:src:Taches:1"]').count(), 3);
+        await page.setViewportSize({ width, height: 440 });
+        await page.locator('#hierarchyTableWrap').evaluate(element => { element.scrollTop = 68; });
+        await page.waitForFunction(() => document.querySelector('.gantt-body').scrollTop === 68);
+        await page.locator('.gantt-body').evaluate(element => { element.scrollTop = 34; });
+        await page.waitForFunction(() => document.querySelector('#hierarchyTableWrap').scrollTop === 34);
+        await page.setViewportSize({ width, height: 900 });
+      }
+
+      await page.locator('button[data-planning-mode=table]').click();
+      assert.equal(await timeline.isVisible(), false);
+      await page.locator('#toggleDateEditBtn').click();
+      assert.equal(await page.locator('#toggleDateEditBtn').getAttribute('aria-pressed'), 'true');
+      assert.equal(await table.locator('[data-field=progress]').first().isEnabled(), true);
+      await page.locator('button[data-planning-mode=timeline]').click();
+      assert.equal(await table.isVisible(), false);
+      assert.equal(await timeline.isVisible(), true);
+      assert.equal(await page.locator('#toggleDateEditBtn').getAttribute('aria-pressed'), 'true');
+      const milestone = timeline.locator('.gantt-milestone[data-node-id^="L3:src:Taches:1"]').first();
+      await milestone.waitFor();
+      const shape = await milestone.evaluate(node => {
+        const style = getComputedStyle(node);
+        return { width: style.width, height: style.height, transform: new DOMMatrix(style.transform).a };
+      });
+      assert.equal(shape.width, '14px');
+      assert.equal(shape.height, '14px');
+      assert.ok(Math.abs(shape.transform - Math.SQRT1_2) < .001);
+      const heights = await timeline.locator('.gantt-bar').evaluateAll(bars => bars.map(bar => getComputedStyle(bar).height));
+      assert.ok(heights.length > 0);
+      assert.deepEqual([...new Set(heights)], ['18px']);
+      await page.getByRole('button', { name: 'Masquer les libellés' }).click();
+      assert.equal(await timeline.locator('.bar-label,.milestone-label').count(), 0);
+      await page.getByRole('button', { name: 'Afficher les libellés' }).click();
+      assert.ok(await timeline.locator('.bar-label,.milestone-label').count());
+      if (touch) {
+        await milestone.tap();
+        await page.locator('#tooltip.touch-editor.visible').waitFor();
+        await page.locator('[data-touch-close]').tap();
+      }
+      await page.locator('.planning-display summary').click();
+      await page.waitForFunction(() => {
+        const bounds = document.querySelector('.display-options').getBoundingClientRect();
+        return bounds.width > 0 && bounds.left >= 0 && bounds.right <= innerWidth;
+      });
+      assert.equal(await page.locator('#colorFieldSelect').inputValue(), 'status');
+      await page.locator('#colorFieldSelect').selectOption('level');
+      assert.equal(await page.locator('#colorFieldSelect').inputValue(), 'level');
+      if (width === 1440) {
+        await page.getByRole('link', { name: 'Notes et réunions' }).click();
+        await page.waitForFunction(() => document.body.dataset.currentView === 'notes');
+        assert.equal(new URL(page.url()).hash, '');
+      }
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
+    console.log('PASS planning modes, aligned rows, shared selection, labels, uniform bars, preserved milestones and touch editing');
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,7 +1,7 @@
 ---
 ---
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-planning-layout="true">
   <head>
     <meta charset="UTF-8" />
     <title>Vue Table/Timeline — Grist</title>
@@ -673,9 +673,6 @@
 
       .gantt-bar.parent,
       .gantt-zero-duration.parent { opacity: 1; }
-      .gantt-bar.level-1 { height: 20px; border-radius: 10px; }
-      .gantt-bar.level-2 { height: 18px; border-radius: 9px; }
-      .gantt-bar.level-3 { height: 16px; border-radius: 8px; margin-top: 1px; }
 
       .bar-progress {
         position: absolute;
@@ -1242,10 +1239,18 @@
       .touch-editor [data-touch-close] { display:block; float:right; padding:2px 7px; margin:0 0 5px 6px; }
     </style>
     <link rel="stylesheet" href="form-theme.css?v=20261114-control-contrast" />
+    <link rel="stylesheet" href="timeline-layout.css?v=20261201-integration" />
   </head>
 
   <body>
-    <div class="header"><strong style="padding:6px">Vue Table/Timeline</strong><a href="index.html" style="padding:6px;color:#4338ca">← Projets, notes et actions</a>
+    <header class="header">
+      <strong class="planning-brand">Projets, notes et actions</strong>
+      <nav class="planning-nav" aria-label="Vues du suivi">
+        <a href="index.html#view=projects">Projets</a>
+        <a href="index.html#view=notes">Notes et réunions</a>
+        <a href="index.html#view=actions">À faire</a>
+        <span aria-current="page">Table / Timeline</span>
+      </nav>
       <div>
         <div id="debugPanel" class="debug-panel" hidden>
           <div class="debug-line"><strong>Mapping</strong><span id="mappingInfo">Mapping multi-niveau : en attente…</span></div>
@@ -1260,27 +1265,66 @@
 
       <div class="header-actions">
         <button class="btn btn-small" id="timelineUndo" type="button" aria-label="Annuler la dernière modification" title="Annuler la dernière modification" disabled>↶</button><button class="btn btn-small" id="timelineRedo" type="button" aria-label="Rétablir la dernière modification" title="Rétablir la dernière modification" disabled>↷</button>
-        <button class="btn btn-small" id="timelineViewBtn" type="button" aria-controls="ganttContainer" aria-pressed="true">Masquer la timeline</button>
-
-        <div class="table-toolbar-actions" id="tableToolbarActions" hidden>
-          <button class="btn btn-small active" id="tableAddLevel1Btn" type="button">+ Ajouter un niveau 1</button>
-          <button class="btn btn-small" id="tableExpandAllBtn" type="button">Tout déplier</button>
-          <button class="btn btn-small" id="tableSelectAllBtn" type="button">Tout sélectionner</button>
-          <button class="btn btn-small" id="tableToggleEditBtn" type="button">Édition bloquée</button>
-          <div class="control table-field-picker" id="tableFieldPicker">
-            <label for="tableFieldSelectBtn">Champs table</label>
-            <button class="select-like-button" id="tableFieldSelectBtn" type="button" aria-haspopup="true" aria-expanded="false">Choix</button>
-            <div class="table-field-options" id="tableFieldSelect" role="menu" hidden></div>
-          </div>
-        </div>
+        <button class="btn btn-small" id="toggleDateEditBtn" type="button">Édition désactivée</button>
 
         <button class="btn btn-small" id="toggleMappingPanelBtn">Aide mapping</button>
         <span class="widget-revision" data-revision="{{ site.github.build_revision }}" title="Commit déployé {{ site.github.build_revision }}">Commit {{ site.github.build_revision | slice: 0, 7 }}</span>
 
 
       </div>
+    </header>
+
+    <div class="planning-tools">
+      <div class="planning-modes" role="group" aria-label="Disposition">
+        <button class="btn" id="popupTableToggle" data-planning-mode="split" type="button">Côte à côte</button>
+        <button class="btn" data-planning-mode="table" type="button">Table</button>
+        <button class="btn" data-planning-mode="timeline" type="button">Timeline</button>
+      </div>
+      <div class="timeline-toolbar" aria-label="Commandes de la timeline">
+        <div class="timeline-navigation" role="group" aria-label="Navigation dans le calendrier">
+          <button class="btn btn-small" id="prevBtn" aria-label="Période précédente">‹</button>
+          <button class="btn btn-small" id="todayBtn">Aujourd’hui</button>
+          <button class="btn btn-small" id="nextBtn" aria-label="Période suivante">›</button>
+        </div>
+        <div class="zoom-controls" role="group" aria-label="Échelle">
+          <button class="btn" data-zoom="day" title="7 jours">Jour</button>
+          <button class="btn" data-zoom="week" title="4 semaines">Semaine</button>
+          <button class="btn" data-zoom="month" title="3 mois (91 jours)">Mois</button>
+          <button class="btn" data-zoom="year" title="1 an (365 jours)">Année</button>
+          <button class="btn active" data-zoom="all" title="Toutes les dates avec 5 % de marge">Tout</button>
+        </div>
+        <div class="current-period" id="currentPeriod">–</div>
+      </div>
+      <button class="btn btn-small" id="toggleLabelsBtn" type="button">Masquer les libellés</button>
+      <details class="planning-display">
+        <summary>Affichage</summary>
+        <div class="display-options">
+          <div class="control"><label for="colorFieldSelect">Couleur par</label><select id="colorFieldSelect"></select></div>
+          <div class="timeline-sort-control">
+            <label for="projectSortSelect">Projets</label><select id="projectSortSelect"></select>
+            <label for="timelineDateSortSelect">Niveaux inférieurs</label><select id="timelineDateSortSelect"></select>
+          </div>
+          <div class="control table-field-picker" id="tableFieldPicker">
+            <label for="tableFieldSelectBtn">Colonnes</label>
+            <button class="select-like-button" id="tableFieldSelectBtn" type="button" aria-haspopup="true" aria-expanded="false">Choisir</button>
+            <div class="table-field-options" id="tableFieldSelect" role="menu" hidden></div>
+          </div>
+          <button class="btn btn-small" id="expandAllBtn" type="button">Tout déplier</button>
+          <button class="btn btn-small" id="toggleSidebarBtn" type="button">Masquer la liste</button>
+          <button class="btn btn-small" id="groupChildrenBtn" type="button">Regrouper les niveaux inférieurs</button>
+        </div>
+      </details>
+      <button class="btn btn-small" id="addLevel1Btn" type="button" hidden>+ Niveau 1</button>
     </div>
 
+    <div class="table-toolbar-actions" id="tableToolbarActions" hidden>
+          <button class="btn btn-small active" id="tableAddLevel1Btn" type="button">+ Ajouter un niveau 1</button>
+          <button class="btn btn-small" id="tableExpandAllBtn" type="button">Tout déplier</button>
+          <button class="btn btn-small" id="tableSelectAllBtn" type="button">Tout sélectionner</button>
+
+        </div>
+
+    <main class="planning-panes">
     <div class="table-view" id="tableView">
       <div class="table-wrap" id="hierarchyTableWrap">
         <div class="table-empty">En attente du mapping interne…</div>
@@ -1289,39 +1333,6 @@
 
     <div id="paneDivider" class="pane-divider" role="separator" tabindex="0" aria-label="Hauteur du tableau" aria-orientation="horizontal" aria-controls="tableView ganttContainer" aria-valuemin="0" aria-valuemax="100" aria-valuenow="40"></div>
     <div class="gantt-container" id="ganttContainer">
-      <div class="timeline-toolbar">
-        <div class="control">
-          <label for="colorFieldSelect">Couleur par</label>
-          <select id="colorFieldSelect"></select>
-        </div>
-
-        <button class="btn btn-small" id="addLevel1Btn" type="button" hidden>+ Niveau 1</button>
-        <button class="btn btn-small" id="expandAllBtn">Tout déplier</button>
-        <button class="btn btn-small" id="toggleSidebarBtn">Masquer liste</button>
-        <button class="btn btn-small" id="toggleLabelsBtn">Masquer labels</button>
-        <button class="btn btn-small" id="groupChildrenBtn">Niveaux bas : multi-lignes</button>
-        <button class="btn btn-small" id="toggleDateEditBtn">Édition bloquée</button>
-        <div class="timeline-sort-control">
-          <label for="projectSortSelect">Projets</label><select id="projectSortSelect"></select>
-          <label for="timelineDateSortSelect">Niveaux inférieurs</label>
-          <select id="timelineDateSortSelect"></select>
-        </div>
-        <div class="timeline-navigation" role="group" aria-label="Navigation dans le calendrier">
-        <button class="btn btn-small" id="prevBtn" title="Période précédente">◀</button>
-        <button class="btn btn-small" id="todayBtn" title="Positionner aujourd’hui">Aujourd’hui</button>
-        <button class="btn btn-small" id="nextBtn" title="Période suivante">▶</button>
-        </div>
-
-        <div class="zoom-controls">
-          <button class="btn" data-zoom="day" title="7 jours">Jour</button>
-          <button class="btn" data-zoom="week" title="4 semaines">Semaine</button>
-          <button class="btn" data-zoom="month" title="3 mois (91 jours)">Mois</button>
-          <button class="btn" data-zoom="year" title="1 an (365 jours)">Année</button>
-          <button class="btn active" data-zoom="all" title="Toutes les dates, avec 5 % de marge de chaque côté">Tout</button>
-        </div>
-
-        <div class="current-period" id="currentPeriod">–</div>
-      </div>
       <div class="gantt-header-row">
         <div class="task-list-header">
           <span>Éléments</span>
@@ -1356,6 +1367,8 @@
       </div>
     </div>
 
+    </main>
+
     <div class="tooltip" id="tooltip">
       <div class="tooltip-title"></div>
       <div class="tooltip-row"><span>Début</span><span id="ttStart"></span></div>
@@ -1367,7 +1380,7 @@
     <div class="drag-bubble" id="dragBubble"></div>
 
     <script src="hierarchy-sort.js?v=20261113-sorting"></script>
-    <script src="timeline-popup.js?v=20261115-mobile-labels"></script>
-    <script src="widget.js?v=20261201-shared-timeline-{{ site.github.build_revision }}"></script>
+    <script src="timeline-popup.js?v=20261201-integration"></script>
+    <script src="widget.js?v=20261201-integration-{{ site.github.build_revision }}"></script>
   </body>
 </html>

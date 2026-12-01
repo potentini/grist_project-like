@@ -79,6 +79,7 @@ module.exports = ({ shared = false } = {}) => {
     db.Chantiers[0].Projet = ["L", 1, 2];
     db.Chantiers[1].Projet = ["L", 1];
     db.Taches[0].Chantier = ["L", 1, 2];
+    db.Taches[1].DateDebut = "2026-11-12";
     for (const column of meta.filter(column => ["Projet", "Chantier"].includes(column.colId)))
       column.type = column.type.replace("Ref:", "RefList:");
   }

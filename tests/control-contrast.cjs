@@ -42,6 +42,7 @@ async function audit(page){
     await p.goto(url);await p.locator('.hierarchy-table').waitFor();
     await p.locator('tr[data-node-id="L1:src:Projets:1"] td').first().click();
     for(const color of ['level','status','responsible']){
+     if (!(await p.locator('#colorFieldSelect').isVisible())) await p.locator('.planning-display summary').click();
      await p.locator('#colorFieldSelect').selectOption(color);
      result=await audit(p);assert.deepEqual(result.failures,[],`${url} ${colorScheme}: ${JSON.stringify(result)}`);
     }

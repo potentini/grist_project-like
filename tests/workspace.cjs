@@ -1792,7 +1792,7 @@ const fixture = require("../demo.json");
   );
   await timelineProject.waitFor();
   assert.match(await timelineProject.innerText(), /0\.1%/);
-  await page.locator("#tableToggleEditBtn").click();
+  await page.locator("#toggleDateEditBtn").click();
   const timelineProjectProgress = timelineProject.locator(
     "[data-field=progress]",
   );
@@ -1867,7 +1867,7 @@ const fixture = require("../demo.json");
   await popup.locator("#timelineRedo").click();
   await page.waitForFunction(() => window.testDb.data.tasks[0].Titre === "Modification indépendante");
   await page.waitForFunction(() => !document.querySelector("#timelineFrame").contentDocument.querySelector("#timelineUndo").disabled);
-  if ((await popup.locator("#expandAllBtn").innerText()).includes("déplier")) await popup.locator("#expandAllBtn").click();
+  if ((await popup.locator("#tableExpandAllBtn").innerText()).includes("déplier")) await popup.locator("#tableExpandAllBtn").click();
   const touchBar = popup.locator('.gantt-bar[data-node-id="L3:src:Taches:1"]');
   await touchBar.dispatchEvent("pointerdown", {pointerType:"touch",pointerId:71,button:0,isPrimary:true});
   await touchBar.dispatchEvent("pointerup", {pointerType:"touch",pointerId:71,button:0,isPrimary:true});
@@ -1880,9 +1880,9 @@ const fixture = require("../demo.json");
   assert.match(await touchMilestone.getAttribute("class"), /touch-armed/);
   await popup.locator(".header").dispatchEvent("pointerdown", {pointerType:"touch",pointerId:73,button:0});
   assert.doesNotMatch(await touchMilestone.getAttribute("class"), /touch-armed/);
-  await popup.locator("#tableToggleEditBtn").click();
+  await popup.locator("#toggleDateEditBtn").click();
   assert.equal(await popupTitle.count(), 0);
-  await popup.locator("#popupTableToggle").click();
+  await popup.locator('button[data-planning-mode="timeline"]').click();
   assert.equal(await popup.locator("#tableView").isVisible(), false);
   await page.locator("#timelineClose").click();
   await page.waitForFunction(() => {
@@ -1899,7 +1899,7 @@ const fixture = require("../demo.json");
   assert.equal(await popup.locator("#tableView").isVisible(), false);
   await popup.locator("#popupTableToggle").click();
   assert.equal(await popupTitle.count(), 0);
-  await popup.locator("#tableToggleEditBtn").click();
+  await popup.locator("#toggleDateEditBtn").click();
   if (
     (await popup.locator("#tableExpandAllBtn").innerText())
       .toLowerCase()

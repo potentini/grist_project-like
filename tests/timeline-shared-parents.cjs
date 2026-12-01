@@ -25,12 +25,13 @@ const fixture = require('./timeline-fixture.cjs');
       await page.locator('.hierarchy-table').waitFor({ state: 'attached' });
       await expand(page, 'tableExpandAllBtn');
       await page.locator('#tableSelectAllBtn').click();
-      await expand(page, 'expandAllBtn');
-      assert.equal(await taskRows(page).count(), 3);
+      await page.locator('button[data-planning-mode=timeline]').click();
       assert.equal(await milestones(page).count(), 3);
+      await page.locator('button[data-planning-mode=table]').click();
+      assert.equal(await taskRows(page).count(), 3);
       assert.equal(new Set(await taskRows(page).evaluateAll(rows => rows.map(row => row.dataset.nodeId))).size, 3);
       if (width === 1440) {
-        await page.locator('#tableToggleEditBtn').click();
+        await page.locator('#toggleDateEditBtn').click();
         const progress = taskRows(page).last().locator('[data-field=progress]');
         await progress.fill('40');
         await progress.press('Enter');
@@ -55,6 +56,7 @@ const fixture = require('./timeline-fixture.cjs');
         await page.locator('#detail [data-project-timeline]').click();
         const popup = page.frameLocator('#timelineFrame');
         await popup.locator('.task-row[data-node-id="L1:src:Projets:1"]').waitFor({ state: 'attached' });
+        await popup.locator('.planning-display summary').click();
         await expand(popup, 'expandAllBtn');
         assert.equal(await milestones(popup).count(), 2);
       }
