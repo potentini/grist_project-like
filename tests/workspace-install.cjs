@@ -138,7 +138,8 @@ function gristFixture({ existing, failure }) {
         const mapping = opts.projectWorkspaceMappingV1;
         assert.deepEqual(Object.keys(mapping).sort(), ["actions", "notes", "points", "projects", "streams", "tasks", "team"]);
         const column = (kind, field) => columns.find(c => c.id === mapping[kind].columnRefs[field]);
-        assert.equal(column("streams", "Projet").type, "Ref:Projets");
+        assert.equal(column("streams", "Projet").type, "RefList:Projets");
+        assert.equal(column("tasks", "Chantier").type, "RefList:Chantiers");
         assert.equal(column("notes", "ParticipantsInternes").type, "RefList:Collaborateurs");
         assert.equal(column("notes", "PointsReportes").type, "RefList:Points");
         assert.equal(column("actions", "Projet").type, "RefList:Projets");

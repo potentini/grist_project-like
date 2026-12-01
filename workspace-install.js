@@ -16,6 +16,7 @@ window.workspaceInstallation = (schemas, links) => {
         const extraTarget = { Responsable: "team", ParticipantsInternes: "team", Instance: "instances" };
         const target = links[kind]?.[id] || extraTarget[id];
         const list = ["ParticipantsInternes", "PointsReportes", "Projets", "Chantiers", "Taches"].includes(id) ||
+          kind === "streams" && id === "Projet" || kind === "tasks" && id === "Chantier" ||
           kind === "actions" && ["Projet", "Chantier", "Tache"].includes(id);
         if (target) return { id, target, reference: list ? "RefList" : "Ref",
           show: target === "team" ? "Prenom" : target === "instances" ? "Nom" : "Titre" };

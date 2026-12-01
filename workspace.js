@@ -208,8 +208,18 @@
     },
   };
   const multi = new Set(["Projets", "Chantiers", "Taches", "PointsReportes"]);
+  const hierarchyParentField = { streams: "Projet", tasks: "Chantier" };
+  function hasParentList(kind) {
+    const field = hierarchyParentField[kind];
+    return !!field && col(kind, field)?.type === "RefList:" + cfg(links[kind][field]).table;
+  }
   function isMultiLink(kind, field) {
-    return multi.has(field) || (kind === "actions" && Object.values(actionDirectFields).includes(field) && /^RefList:/.test(col(kind, field)?.type || ""));
+    return multi.has(field) || field === hierarchyParentField[kind] && hasParentList(kind) ||
+      (kind === "actions" && Object.values(actionDirectFields).includes(field) && /^RefList:/.test(col(kind, field)?.type || ""));
+  }
+  const parentIds = raw => [...new Set(values(raw).map(Number).filter(id => id > 0))].sort((a, b) => a - b);
+  function hasMultipleParents(kind, row) {
+    return hasParentList(kind) && parentIds(val(kind, row, hierarchyParentField[kind])).length > 1;
   }
   const installation = window.workspaceInstallation?.({ ...schemas, team: teamSchema, instances: { fields: ["Nom"] } }, links);
   const textareas = new Set([
@@ -521,7 +531,7 @@
     if (source === "projects")
       return k === "points"
         ? pointProjects(r).some((p) => nativeIds.has(p.id))
-        : !!projectOf(k, r) && nativeIds.has(projectOf(k, r).id);
+        : linkedProjects(k, r).some(p => nativeIds.has(p.id));
     if (source === "streams") {
       if (k === "projects")
         return allowed.some((s) => has("streams", s, "Projet", r));
@@ -539,7 +549,7 @@
       if (k === "streams")
         return allowed.some((t) => has("tasks", t, "Chantier", r));
       if (k === "projects")
-        return allowed.some((t) => projectOf("tasks", t)?.id === r.id);
+        return allowed.some(t => linkedProjects("tasks", t).some(project => project.id === r.id));
       if (k === "actions")
         return targets(k, r, "Tache").some((t) => nativeIds.has(t.id));
       return allowed.some((t) => linkedTo("tasks", t, k, r));
@@ -1178,14 +1188,22 @@
   function has(k, r, f, target) {
     return !!target && targets(k, r, f).some((x) => x.id === target.id);
   }
+  function linkedProjects(kind, row) {
+    if (kind === "projects") return row ? [row] : [];
+    if (kind === "streams") return targets(kind, row, "Projet");
+    if (kind === "tasks") return [...new Set(targets(kind, row, "Chantier").flatMap(stream => linkedProjects("streams", stream)))];
+    if (kind === "actions") {
+      const placements = actionPlacements(row);
+      return [...new Set(placements.flatMap(([parentKind, parent]) => linkedProjects(parentKind, parent)))];
+    }
+    const project = projectOf(kind, row);
+    return project ? [project] : [];
+  }
   function pointProjects(r) {
     const projects = targets("points", r, "Projets");
     for (const stream of targets("points", r, "Chantiers"))
       projects.push(...targets("streams", stream, "Projet"));
-    for (const task of targets("points", r, "Taches")) {
-      const p = projectOf("tasks", task);
-      if (p) projects.push(p);
-    }
+    for (const task of targets("points", r, "Taches")) projects.push(...linkedProjects("tasks", task));
     return [...new Map(projects.map((p) => [p.id, p])).values()];
   }
   function actionDirectColumn(kind) {
@@ -1206,7 +1224,7 @@
   function actionAssociatedWith(kind, row, action) {
     return actionAssociations(action).some(([target, related]) => {
       if (kind === target) return row.id === related.id;
-      if (kind === "projects") return projectOf(target, related)?.id === row.id;
+      if (kind === "projects") return linkedProjects(target, related).some(project => project.id === row.id);
       return kind === "streams" && target === "tasks" && has("tasks", related, "Chantier", row);
     });
   }
@@ -1218,11 +1236,11 @@
     const links = actionAssociations(row);
     // Ancestor cards are redundant when a more specific branch already shows the action.
     return links.filter(([kind, parent]) => !links.some(([target, related]) =>
-      (kind === "projects" && target !== "projects" && projectOf(target, related)?.id === parent.id) ||
+      (kind === "projects" && target !== "projects" && linkedProjects(target, related).some(project => project.id === parent.id)) ||
       (kind === "streams" && target === "tasks" && has("tasks", related, "Chantier", parent))));
   }
   function actionFollowupProjects(action) {
-    let projects = actionAssociations(action).map(([kind, row]) => projectOf(kind, row)).filter(Boolean);
+    let projects = actionAssociations(action).flatMap(([kind, row]) => linkedProjects(kind, row));
     if (!projects.length) {
       const points = targets("actions", action, "PointOrigine");
       projects = points.flatMap(pointProjects);
@@ -1240,10 +1258,7 @@
     const all = [...targets("notes", note, "Projet")];
     for (const stream of targets("notes", note, "Chantiers"))
       all.push(...targets("streams", stream, "Projet"));
-    for (const task of targets("notes", note, "Taches")) {
-      const p = projectOf("tasks", task);
-      if (p) all.push(p);
-    }
+    for (const task of targets("notes", note, "Taches")) all.push(...linkedProjects("tasks", task));
     return [...new Map(all.map((p) => [p.id, p])).values()];
   }
   function projectOf(k, r) {
@@ -1732,6 +1747,7 @@
       removal.row = structuredClone(row);
       removal.deps = deps;
       removal.blockers = removalBlockers(deps, parent);
+      const multipleParents = hasMultipleParents(k, row);
       const verb =
         mode === "delete"
           ? "Supprimer"
@@ -1739,9 +1755,9 @@
             ? "Restaurer"
             : "Archiver";
       $("removalPreview").innerHTML =
-        `<p><strong>${esc(title(k, row))}</strong></p><p>${deps.length} élément(s) référencent cette ligne.</p>${deps.length ? "<ul>" + deps.map((d) => `<li>${esc(d.title)} — ${esc(d.table)} (${esc(d.cols.join(", "))})</li>`).join("") + "</ul>" : ""}<p>${mode === "delete" ? (removal.blockers.length ? "Suppression bloquée : réaffectez ou retirez ces liens auparavant. Vous pouvez archiver cet élément pour conserver ses références." : "Seule cette ligne sera supprimée définitivement. Aucun autre élément ne sera supprimé." + (parent && deps.length ? " Seul le parent depuis lequel vous supprimez cet élément le référence : son lien sera retiré, ses formules seront recalculées." : "")) : mode === "restore" ? "Cet élément réapparaîtra dans le suivi actif." : "Les données et les liens seront conservés. Les dépendants ne seront pas archivés ; ils resteront accessibles sous le parent affiché comme contexte archivé."}</p>`;
+        `<p><strong>${esc(title(k, row))}</strong></p><p>${deps.length} élément(s) référencent cette ligne.</p>${deps.length ? "<ul>" + deps.map((d) => `<li>${esc(d.title)} — ${esc(d.table)} (${esc(d.cols.join(", "))})</li>`).join("") + "</ul>" : ""}${mode === "delete" && multipleParents ? "<p>Cet élément est rattaché à plusieurs parents.</p>" : ""}<p>${mode === "delete" ? (removal.blockers.length || multipleParents ? "Suppression bloquée : réaffectez ou retirez ces liens auparavant. Vous pouvez archiver cet élément pour conserver ses références." : "Seule cette ligne sera supprimée définitivement. Aucun autre élément ne sera supprimé." + (parent && deps.length ? " Seul le parent depuis lequel vous supprimez cet élément le référence : son lien sera retiré, ses formules seront recalculées." : "")) : mode === "restore" ? "Cet élément réapparaîtra dans le suivi actif." : "Les données et les liens seront conservés. Les dépendants ne seront pas archivés ; ils resteront accessibles sous le parent affiché comme contexte archivé."}</p>`;
       $("removalSubmit").textContent = verb;
-      if (mode === "delete" && removal.blockers.length) return;
+      if (mode === "delete" && (removal.blockers.length || multipleParents)) return;
       if (mode !== "delete") {
         const m = col(k, "Archive");
         if (!m || m.type !== "Bool" || m.isFormula)
@@ -1806,6 +1822,7 @@
           ),
         );
         validateRemovalParent(k, fresh, parent);
+        if (hasMultipleParents(k, fresh)) throw Error("Cet élément est rattaché à plusieurs parents.");
         const deps = await incomingLinks(k, fresh);
         removal.blockers = removalBlockers(deps, parent);
         if (removal.blockers.length)
@@ -1997,11 +2014,7 @@
       const projects = k === "notes" ? noteProjects(r) : pointProjects(r);
       return projects.some(project => selected.includes(String(project.id)));
     }
-    if (selected.includes(String(projectOf(k, r)?.id))) return true;
-    return k === "actions" && multiActionLinks() &&
-      (data.projects || []).some(project =>
-        selected.includes(String(project.id)) && actionAssociatedWith("projects", project, r),
-      );
+    return linkedProjects(k, r).some(project => selected.includes(String(project.id)));
   }
   function matches(k, r) {
     const o = quickChoice("ownerFilter"),
@@ -2256,7 +2269,7 @@
     const remove = editionEnabled && !transverse && (leftActions || (movable && ["right-dependents", "right-actions"].includes(context) && parent))
       ? `<button type="button" class="dependent-delete" data-removal="delete" data-removal-kind="${k}" data-removal-id="${r.id}" ${parent ? `data-parent-kind="${parent.k}" data-parent-id="${parent.r.id}"` : ""} aria-label="Supprimer ${esc(title(k, r))}" title="Supprimer cet élément"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg></button>`
       : "";
-    const moveLabel = transverse ? "Modifier les rattachements" : "Déplacer";
+    const moveLabel = transverse || hasParentList(k) ? "Modifier les rattachements" : "Déplacer";
     const move = editionEnabled && (movable || transverse && !inactive(k, r))
       ? `<button class="move-button" type="button" data-move-kind="${k}" data-move-id="${r.id}" aria-label="${moveLabel} ${esc(title(k, r))}" title="${moveLabel}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20 20 4M7 4h13v13"/></svg></button>`
       : "";
@@ -2265,7 +2278,7 @@
       const enabled = supported && !m.isFormula;
       return `<button type="button" class="card-quick-button" data-quick-field="${field}" data-quick-kind="${k}" data-quick-id="${r.id}" ${enabled ? "" : "disabled"} aria-label="Modifier ${field === "Statut" ? "le statut" : "l’avancement"} de ${esc(title(k, r))}" title="${field}${enabled ? "" : " : champ non mappé, calculé ou non modifiable"}">${field === "Avancement" ? '<span aria-hidden="true">%</span>' : '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 6h12M9 12h12M9 18h12M3 6h2M3 12h2M3 18h2"/></svg>'}</button>`;
     }).join("")}</div>` : move;
-    return `<div class="tree-node" data-tree-kind="${k}" data-tree-id="${r.id}"><div class="tree-row" data-drop-kind="${k}" data-drop-id="${r.id}" ${movable ? `draggable="${editionEnabled && !editing && !moving && !demo}" data-drag-kind="${k}" data-drag-id="${r.id}"` : ""}>${kids.length ? `<button class="fold" type="button" data-fold="${key}" aria-expanded="${open}" aria-label="${open ? "Plier" : "Déplier"} ${esc(title(k, r))}">${open ? "▾" : "▸"}</button>` : '<span class="fold-spacer"></span>'}${item(k, r, 0, context.startsWith("left-"), k === "actions" && context === "left-actions")}${quickButtons}</div>${kids.length ? `<div class="tree-children" ${open ? "" : "hidden"}>${kids.map((n) => branch(n, context, { k, r })).join("")}</div>` : ""}</div>`;
+    return `<div class="tree-node" data-tree-kind="${k}" data-tree-id="${r.id}"><div class="tree-row" data-drop-kind="${k}" data-drop-id="${r.id}" ${movable && !hasMultipleParents(k, r) ? `draggable="${editionEnabled && !editing && !moving && !demo}" data-drag-kind="${k}" data-drag-id="${r.id}"` : ""}>${kids.length ? `<button class="fold" type="button" data-fold="${key}" aria-expanded="${open}" aria-label="${open ? "Plier" : "Déplier"} ${esc(title(k, r))}">${open ? "▾" : "▸"}</button>` : '<span class="fold-spacer"></span>'}${item(k, r, 0, context.startsWith("left-"), k === "actions" && context === "left-actions")}${quickButtons}</div>${kids.length ? `<div class="tree-children" ${open ? "" : "hidden"}>${kids.map((n) => branch(n, context, { k, r })).join("")}</div>` : ""}</div>`;
   }
   let quickUpdate = null;
   function openQuickUpdate(k, id, field) {
@@ -2537,6 +2550,8 @@
         throw Error(
           "L’élément ou sa destination n’existe plus. Actualisez la liste.",
         );
+      if (hasMultipleParents(source.k, row))
+        throw Error("Utilisez le bouton Modifier les rattachements pour cet élément partagé.");
       const updates = new Map();
       const set = (k, r, f, targetKind, targetRow, required = false) => {
         const column = cfg(k).fields?.[f];
@@ -2710,9 +2725,10 @@
     if (!editionEnabled || editing || moving || demo) return;
     const source = (data[k] || []).find((r) => r.id === id);
     if (!source) return;
-    if (k === "actions" && multiActionLinks()) {
+    if (k === "actions" && multiActionLinks() || hasParentList(k)) {
       selectRecord(k, id, null);
       openEditor(k, source);
+      if (hasParentList(k)) $("editForm").querySelector(`[data-search-for="${hierarchyParentField[k]}"]`)?.focus();
       return;
     }
     const dialog = $("moveDialog");
@@ -2946,7 +2962,7 @@
       return actionAssociatedWith(k, r, row);
     if (k === "points")
       return kind === "actions" && has("actions", row, "PointOrigine", r);
-    if (k === "projects") return projectOf(kind, row)?.id === r.id;
+    if (k === "projects") return linkedProjects(kind, row).some(project => project.id === r.id);
     if (k === "streams")
       return (
         has(kind, row, kind === "notes" ? "Chantiers" : "Chantier", r) ||
@@ -4597,9 +4613,7 @@
         ...selected(sf).flatMap((stream) =>
           targets("streams", stream, "Projet"),
         ),
-        ...selected(tf)
-          .map((task) => projectOf("tasks", task))
-          .filter(Boolean),
+        ...selected(tf).flatMap(task => linkedProjects("tasks", task)),
       ];
       const unique = [...new Map(parents.map((row) => [row.id, row])).values()];
       if (control(pf)?.multiple) {
@@ -4626,8 +4640,7 @@
             selected(sf).some((stream) =>
               has("tasks", row, "Chantier", stream),
             )) &&
-          (!projects.length ||
-            projects.some((p) => projectOf("tasks", row)?.id === p.id))
+          (!projects.length || linkedProjects("tasks", row).some(project => projects.some(p => p.id === project.id)))
         );
       return true;
     };
@@ -4715,16 +4728,20 @@
     for (const action of data.actions || []) {
       if (!linkedTo(k, record, "actions", action)) continue;
       const task = targets("actions", action, "Tache")[0];
-      let stream = task
+      const currentStream = targets("actions", action, "Chantier")[0];
+      const streams = task
         ? targets(
             "tasks",
             k === "tasks" && task.id === record.id ? changed : task,
             "Chantier",
-          )[0]
-        : targets("actions", action, "Chantier")[0];
+          )
+        : currentStream ? [currentStream] : [];
+      let stream = streams.find(row => row.id === currentStream?.id) || streams[0];
       if (stream && k === "streams" && stream.id === record.id)
         stream = changed;
-      const project = stream && targets("streams", stream, "Projet")[0];
+      const projects = stream ? targets("streams", stream, "Projet") : [];
+      const currentProject = targets("actions", action, "Projet")[0];
+      const project = projects.find(row => row.id === currentProject?.id) || projects[0];
       const delta = {};
       for (const [field, target, row] of [
         ["Chantier", "streams", stream],
@@ -4835,6 +4852,44 @@
     editing.forwardAttempt = { ...plan, signature };
     return grist.docApi.applyUserActions(plan.actions);
   }
+  async function validateParentChange(kind, record, fields) {
+    if (!hasParentList(kind)) return true;
+    const field = hierarchyParentField[kind], column = cfg(kind).fields[field];
+    if (!Object.hasOwn(fields, column)) return true;
+    const before = parentIds(record?.[column]), next = parentIds(fields[column]);
+    if (JSON.stringify(before) === JSON.stringify(next)) {
+      if (record) delete fields[column];
+      return true;
+    }
+    const parentKind = links[kind][field];
+    if (next.length > 1 || !next.length && before.length) {
+      $("confirmParentsTitle").textContent = next.length ? "Confirmer les rattachements multiples" : "Confirmer le retrait des rattachements";
+      const parents = next.map(id => (data[parentKind] || []).find(row => row.id === id));
+      $("confirmParentsPreview").innerHTML = next.length
+        ? `<p>Le même élément apparaîtra sous chacun de ces parents.</p><ul>${parents.map((parent, i) =>
+          `<li>${esc(parent ? title(parentKind, parent) : "Référence #" + next[i])}</li>`).join("")}</ul>`
+        : "<p>Cet élément n’aura plus de parent après l’enregistrement.</p>";
+      const dialog = $("confirmParentsDialog");
+      dialog.returnValue = "";
+      const confirmed = new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true }));
+      dialog.showModal();
+      if (!await confirmed) return false;
+      if (!hasParentList(kind) || cfg(kind).fields[field] !== column)
+        throw Error("Le mapping du parent a changé. Rouvrez l’élément avant de l’enregistrer.");
+    }
+    const [current, parents] = await Promise.all([
+      record && grist.docApi.fetchTable(mappedTableId(kind)),
+      next.some(id => !before.includes(id)) && grist.docApi.fetchTable(mappedTableId(parentKind)),
+    ]);
+    if (record) {
+      const row = rows(current).find(item => item.id === record.id);
+      if (!row || inactive(kind, row) || JSON.stringify(parentIds(row[column])) !== JSON.stringify(before))
+        throw Error("Les rattachements ont changé dans Grist. Rouvrez l’élément avant de les modifier.");
+    }
+    if (parents && next.some(id => !before.includes(id) && !rows(parents).some(row => row.id === id && !inactive(parentKind, row))))
+      throw Error("Un parent sélectionné a disparu ou a été archivé. Vérifiez les rattachements.");
+    return true;
+  }
   async function save(e) {
     e.preventDefault();
     if (busy || !editionEnabled || moving) return;
@@ -4862,6 +4917,8 @@
         if (r && el.dataset.initialValue === current) continue;
         const m = col(k, f);
         if(!m)throw Error(`Le champ « ${fieldLabel(k,f)} » est mappé vers la colonne « ${cfg(k).fields[f]} », absente de « ${cfg(k).table} ». Corrigez ce champ dans Mapping.`);
+        if (f === hierarchyParentField[k] && el.multiple !== hasParentList(k))
+          throw Error("Le type du rattachement a changé. Rouvrez l’élément avant de l’enregistrer.");
         if(/^Ref(List)?:/.test(m.type||"")) {
           const targetTable=m.type.split(':')[1];
           if(!tables.some(t=>t.tableId===targetTable))throw Error(`La colonne « ${cfg(k).table}.${m.colId} » est de type ${m.type}, mais la table « ${targetTable} » est introuvable. Corrigez le type de référence dans Grist.`);
@@ -5001,6 +5058,7 @@
             delete fields[key];
         }
       }
+      if (!await validateParentChange(k, r, fields)) return;
       const composed = !!meetingComposer && (meetingComposer.needsTransaction() || meetingComposer.pending || editing.forwardedPointId && noteDraftScope);
       const forwardColumn = k === "notes" && forwardedPointColumn();
       if (editing.forwardedPointId && (!forwardColumn || !values(fields[forwardColumn.colId]).includes(editing.forwardedPointId)))
@@ -5383,7 +5441,7 @@
     popupScroll = null;
   window.projectTimelineBridge = () => {
     const kinds = ["projects", "streams", "tasks", "actions"];
-    const included = (kind, row) => projectOf(kind, row)?.id === popupProjectId;
+    const included = (kind, row) => linkedProjects(kind, row).some(project => project.id === popupProjectId);
     const config = { levels: {} };
     for (const [index, kind] of kinds.entries()) {
       const c = cfg(kind);
@@ -5444,17 +5502,17 @@
             .map((row) => {
               let parent, level;
               if (kind === "streams") {
-                parent = targets(kind, row, "Projet")[0];
+                parent = targets(kind, row, "Projet").find(project => project.id === popupProjectId);
                 level = 1;
               }
               if (kind === "tasks") {
-                parent = targets(kind, row, "Chantier")[0];
+                parent = targets(kind, row, "Chantier").find(stream => included("streams", stream));
                 level = 2;
               }
               if (kind === "actions") {
-                const task = targets(kind, row, "Tache")[0],
-                  stream = targets(kind, row, "Chantier")[0];
-                parent = task || stream || projectOf(kind, row);
+                const task = targets(kind, row, "Tache").find(task => included("tasks", task)),
+                  stream = targets(kind, row, "Chantier").find(stream => included("streams", stream));
+                parent = task || stream || linkedProjects(kind, row).find(project => project.id === popupProjectId);
                 level = task ? 3 : stream ? 2 : 1;
               }
               return {
@@ -5564,7 +5622,7 @@
       ["streams", "tasks"].some(
         (k) =>
           cfg(k).table &&
-          !/^Ref:/.test(
+          !/^Ref(List)?:/.test(
             col(k, k === "streams" ? "Projet" : "Chantier")?.type || "",
           ),
       )
