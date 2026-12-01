@@ -1377,13 +1377,10 @@
 
   function directParentIds(row, parentCol) {
     if (!parentCol || row?.[parentCol] == null) return [];
-    const refs = parseRefValues(row[parentCol]);
-    const ids = refs.map((ref) => ref.rowId).filter((id) => id != null);
-    if (ids.length) return ids;
     const value = row[parentCol];
-    if (Array.isArray(value)) return splitListValue(value).map(Number).filter(Number.isFinite);
-    const n = Number(value);
-    return Number.isFinite(n) ? [n] : [];
+    const ids = parseRefValues(value).map(ref => ref.rowId).filter(id => id != null);
+    const candidates = ids.length ? ids : Array.isArray(value) ? splitListValue(value).map(Number) : [Number(value)];
+    return [...new Set(candidates.filter(id => Number.isInteger(id) && id > 0))];
   }
 
   function directNodeFromRow(row, level, cfg, sourceIndex) {
@@ -1532,24 +1529,15 @@
     const selectedContextNodeIds = new Set();
     let hasConstrainedLevel = false;
 
-    for (const [level, current] of levelNodes.entries()) {
+    for (const current of levelNodes.values()) {
       if (!current.isConstrained) continue;
       hasConstrainedLevel = true;
 
-      for (const node of current.byRowId.values()) {
-        constrainedNodeIds.add(node.id);
-        selectedContextNodeIds.add(node.id);
-      }
-
-      if (level <= 1) continue;
-      const parent = levelNodes.get(level - 1);
-      if (!parent) continue;
-
-      for (const row of current.rows) {
-        const parentIds = directParentIds(row, current.cfg.parentCol);
-        for (const parentId of parentIds) {
-          const parentNode = parent.byRowId.get(parentId);
-          if (parentNode) selectedContextNodeIds.add(parentNode.id);
+      for (const placements of current.byRowId.values()) {
+        for (const node of placements) {
+          constrainedNodeIds.add(node.id);
+          selectedContextNodeIds.add(node.id);
+          if (node.parentId) selectedContextNodeIds.add(node.parentId);
         }
       }
     }
@@ -1608,10 +1596,8 @@
     const levelNodes = new Map();
     for (const [level, current] of cache.levelNodes.entries()) {
       const byRowId = new Map();
-      for (const [rowId, node] of current.byRowId.entries()) {
-        const clone = nodes.get(node.id);
-        if (clone) byRowId.set(rowId, clone);
-      }
+      for (const [rowId, placements] of current.byRowId)
+        byRowId.set(rowId, placements.map(node => nodes.get(node.id)));
       levelNodes.set(level, { ...current, byRowId, isConstrained: false });
     }
     return {
@@ -1626,14 +1612,8 @@
     for (const [level, current] of cloned.levelNodes.entries()) {
       if (!isDirectLevelDrivenByCurrentView(current.cfg)) continue;
       const visibleRowIds = new Set(currentViewRecords.map(rowIdFromGristRow).filter((rowId) => rowId != null));
-      const rows = current.rows.filter((row) => visibleRowIds.has(rowIdFromGristRow(row)));
-      const byRowId = new Map();
-      for (const row of rows) {
-        const rowId = rowIdFromGristRow(row);
-        const node = current.byRowId.get(rowId);
-        if (node) byRowId.set(rowId, node);
-      }
-      cloned.levelNodes.set(level, { ...current, rows, byRowId, isConstrained: true });
+      const byRowId = new Map([...current.byRowId].filter(([rowId]) => visibleRowIds.has(rowId)));
+      cloned.levelNodes.set(level, { ...current, byRowId, isConstrained: true });
     }
     return constrainedDirectTree(cloned.roots, cloned.nodes, cloned.levelNodes);
   }
@@ -1687,25 +1667,15 @@
     let sourceIndex = 0;
 
     for (const levelInfo of LEVELS) {
-      const cfg = directMappingConfig.levels[levelInfo.level];
+      const level = levelInfo.level, cfg = directMappingConfig.levels[level];
       if (!cfg?.tableId || !cfg.nameCol) continue;
       const { rows, sourceRows, isConstrained } = await directRowsForLevel(cfg, request);
-      if (isConstrained) constrainedLevels.add(levelInfo.level);
-      const byRowId = new Map();
-      for (const row of sourceRows) {
-        const node = directNodeFromRow(row, levelInfo.level, cfg, sourceIndex++);
-        if (!node) continue;
-        nodes.set(node.id, node);
-        byRowId.set(node.source.rowId, node);
+      const current = { rows: sourceRows, byRowId: new Map(), cfg, isConstrained: false };
+      levelNodes.set(level, current);
+      if (isConstrained) {
+        constrainedLevels.add(level);
+        constraintLevelNodes.set(level, { ...current, rows, byRowId: new Map(), isConstrained: true });
       }
-      const levelNode = { rows: sourceRows, byRowId, cfg, isConstrained: false };
-      levelNodes.set(levelInfo.level, levelNode);
-      constraintLevelNodes.set(levelInfo.level, isConstrained
-        ? { ...levelNode, rows, byRowId: new Map(rows.map((row) => {
-          const rowId = rowIdFromGristRow(row);
-          return [rowId, byRowId.get(rowId)];
-        }).filter((entry) => entry[0] != null && entry[1])), isConstrained: true }
-        : levelNode);
     }
 
     const hasConstrainedLevel = constrainedLevels.size > 0;
@@ -1715,24 +1685,32 @@
       const level = levelInfo.level;
       const current = levelNodes.get(level);
       if (!current) continue;
-      if (level === 1) {
-        for (const node of current.byRowId.values()) roots.push(node);
-        continue;
-      }
       const parent = levelNodes.get(level - 1);
       for (const row of current.rows) {
-        const rowId = rowIdFromGristRow(row);
-        const node = current.byRowId.get(rowId);
+        const node = directNodeFromRow(row, level, current.cfg, sourceIndex++);
         if (!node) continue;
-        const parentIds = directParentIds(row, current.cfg.parentCol);
+        const parentIds = level > 1 ? directParentIds(row, current.cfg.parentCol) : [];
         const effectiveParent = document.documentElement.dataset.projectPopup === "true" && row.__popupParentLevel ? levelNodes.get(row.__popupParentLevel) : parent;
-        const parentNode = parentIds.map((id) => effectiveParent?.byRowId.get(id)).find(Boolean);
-        if (parentNode) {
-          node.parentId = parentNode.id;
-          parentNode.children.push(node);
-        } else if (!hasConstrainedLevel || level <= minConstrainedLevel || !parent) {
+        const parents = parentIds.flatMap(id => effectiveParent?.byRowId.get(id) || []);
+        node.sharedParent = parentIds.length > 1;
+        // A path has its own hierarchy state; every occurrence keeps the same Grist source.
+        const placements = parents.length ? parents.map((parentNode, index) => {
+          const placement = index ? { ...node, id: `${node.id}@${parentNode.id}`, children: [] } : node;
+          placement.parentId = parentNode.id;
+          parentNode.children.push(placement);
+          return placement;
+        }) : [node];
+        if (!parents.length && (!hasConstrainedLevel || level <= minConstrainedLevel || !parent))
           roots.push(node);
-        }
+        current.byRowId.set(node.source.rowId, placements);
+        for (const placement of placements) nodes.set(placement.id, placement);
+      }
+    }
+    for (const [level, current] of constraintLevelNodes) {
+      const byRowId = levelNodes.get(level).byRowId;
+      for (const row of current.rows) {
+        const id = rowIdFromGristRow(row);
+        if (byRowId.has(id)) current.byRowId.set(id, byRowId.get(id));
       }
     }
 
@@ -3049,7 +3027,7 @@
   }
 
   function canDeleteNode(node) {
-    return !!(tableAllowEditing && node?.source?.tableId && node.source.rowId != null);
+    return !!(tableAllowEditing && node?.source?.tableId && node.source.rowId != null && !node.sharedParent);
   }
 
   function parentValueForAdd(level, parentNode) {
@@ -3067,6 +3045,13 @@
     const childWarning = hasChildren ? "\n\nAttention : cet élément contient des sous-éléments. Seule cette ligne sera supprimée ; vérifiez les lignes enfants après suppression." : "";
     const confirmed = window.confirm(`Supprimer définitivement « ${node.label || "cet élément"} » ?${childWarning}`);
     if (!confirmed) return false;
+    if (node.source.parentCol) {
+      const current = rowsFromGristTable(await grist.docApi.fetchTable(node.source.tableId))
+        .find(row => rowIdFromGristRow(row) === node.source.rowId);
+      if (!current) throw new Error("La ligne source n’est plus disponible.");
+      if (directParentIds(current, node.source.parentCol).length > 1)
+        throw new Error("Cet élément est rattaché à plusieurs parents. Modifiez ses rattachements depuis Projets avant de le supprimer.");
+    }
     await grist.docApi.applyUserActions([["RemoveRecord", node.source.tableId, node.source.rowId]]);
     undoEdits.length=redoEdits.length=0;syncHistoryButtons();
     setDebugSyncMode("docApi.applyUserActions (suppression table source)");

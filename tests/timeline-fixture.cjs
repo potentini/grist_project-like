@@ -1,4 +1,4 @@
-module.exports = () => {
+module.exports = ({ shared = false } = {}) => {
   const tables = [
     { id: 1, tableId: "Projets" },
     { id: 2, tableId: "Chantiers" },
@@ -75,6 +75,13 @@ module.exports = () => {
           : "",
     })),
   );
+  if (shared) {
+    db.Chantiers[0].Projet = ["L", 1, 2];
+    db.Chantiers[1].Projet = ["L", 1];
+    db.Taches[0].Chantier = ["L", 1, 2];
+    for (const column of meta.filter(column => ["Projet", "Chantier"].includes(column.colId)))
+      column.type = column.type.replace("Ref:", "RefList:");
+  }
   const kinds = ["projects", "streams", "tasks"];
   const mapping = Object.fromEntries(
     kinds.map((k, i) => [
@@ -118,7 +125,9 @@ module.exports = () => {
   let opts = JSON.parse(
     sessionStorage.getItem("sorting-options") || "null",
   ) || { projectWorkspaceMappingV1: mapping, directMapping: { levels } };
-  let callback;
+  let callback, recordsCallback;
+  const nativeParents = shared && new URLSearchParams(location.search).has("nativeParents");
+  window.setTimelineProjects = ids => recordsCallback(db.Projets.filter(row => ids.includes(row.id)));
   window.grist = {
     ready() {},
     onOptions(cb) {
@@ -126,13 +135,18 @@ module.exports = () => {
       cb(opts);
     },
     onRecords(cb) {
+      recordsCallback = cb;
+      if (nativeParents) {
+        window.setTimelineProjects([2]);
+        return;
+      }
       if (
         location.pathname.endsWith("timeline.html") ||
         location.port === "8767"
       )
         cb([]);
     },
-    selectedTable: { getTableId: async () => null },
+    selectedTable: { getTableId: async () => nativeParents ? "Projets" : null },
     getOption: async (key) => opts[key],
     setOption: async (key, value) => {
       opts = { ...opts, [key]: value };

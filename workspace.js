@@ -5500,24 +5500,24 @@
           return rows(source)
             .filter((row) => included(kind, row))
             .map((row) => {
-              let parent, level;
+              let parents = [], level;
               if (kind === "streams") {
-                parent = targets(kind, row, "Projet").find(project => project.id === popupProjectId);
+                parents = targets(kind, row, "Projet").filter(project => project.id === popupProjectId);
                 level = 1;
               }
               if (kind === "tasks") {
-                parent = targets(kind, row, "Chantier").find(stream => included("streams", stream));
+                parents = targets(kind, row, "Chantier").filter(stream => included("streams", stream));
                 level = 2;
               }
               if (kind === "actions") {
-                const task = targets(kind, row, "Tache").find(task => included("tasks", task)),
-                  stream = targets(kind, row, "Chantier").find(stream => included("streams", stream));
-                parent = task || stream || linkedProjects(kind, row).find(project => project.id === popupProjectId);
-                level = task ? 3 : stream ? 2 : 1;
+                const tasks = targets(kind, row, "Tache").filter(task => included("tasks", task)),
+                  streams = targets(kind, row, "Chantier").filter(stream => included("streams", stream));
+                level = tasks.length ? 3 : streams.length ? 2 : 1;
+                parents = tasks.length ? tasks : streams.length ? streams : linkedProjects(kind, row).filter(project => project.id === popupProjectId);
               }
               return {
                 ...row,
-                __popupParent: parent?.id || 0,
+                __popupParent: parents.length > 1 ? ["L", ...parents.map(parent => parent.id)] : parents[0]?.id || 0,
                 __popupParentLevel: level,
               };
             });
@@ -5607,7 +5607,7 @@
       $("timelineTitle").textContent =
         "Timeline — " + title("projects", project);
       $("timelineFrame").src =
-        "timeline.html?projectPopup=1&v=20261115-mobile-labels";
+        "timeline.html?projectPopup=1&v=20261201-shared-timeline";
       $("projectTimeline").showModal();
     },
     true,
