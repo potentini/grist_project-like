@@ -53,35 +53,53 @@ body[data-planning-mode="table"] #tableView { flex: 1; }
 .gantt-bar { box-shadow: none; }
 html[data-project-popup] .planning-nav,
 html[data-project-popup] :is(#tableAddLevel1Btn,.table-actions-cell,#toggleMappingPanelBtn,#mappingPanel) { display: none !important; }
-.hierarchy-table tr { --tier: #52647b; --tier-fill: #edf1f6; }
-.hierarchy-table tr.level-1 { --tier: #4338ca; --tier-fill: #eeedfb; }
-.hierarchy-table tr.level-2 { --tier: #137b9b; --tier-fill: #eaf3f7; }
-.hierarchy-table tr.level-3 { --tier: #087d68; --tier-fill: #e9f4f1; }
-.hierarchy-table tr.level-4 { --tier: #8d5928; --tier-fill: #f7efe8; }
+:is(.hierarchy-table tr,.task-row) { --tier: #52647b; --tier-fill: #edf1f6; }
+:is(.hierarchy-table tr,.task-row).level-1 { --tier: #4338ca; --tier-fill: #eeedfb; }
+:is(.hierarchy-table tr,.task-row).level-2 { --tier: #137b9b; --tier-fill: #eaf3f7; }
+:is(.hierarchy-table tr,.task-row).level-3 { --tier: #087d68; --tier-fill: #e9f4f1; }
+:is(.hierarchy-table tr,.task-row).level-4 { --tier: #8d5928; --tier-fill: #f7efe8; }
 .gantt-body .grid-row.planning-tier-1 { border-block-start: 1px solid #aeb8db; }
 .gantt-body .grid-row.planning-tier-2 { border-block-start: 1px solid #d5e5ee; }
 .task-row.level-4 { border-left: 4px solid #8d5928; }
 .hierarchy-table td:first-child { border-inline-start: 3px solid var(--tier); }
+.planning-panes .hierarchy-table { table-layout: fixed; min-width: 0; }
+.planning-panes .table-name-cell { min-width: 0; }
+.planning-panes .table-expander { flex: 0 0 16px; }
+.planning-panes .hierarchy-table :is(.table-cell-readonly,.table-cell-editor) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .table-level-label {
-  max-width: 100px;
+  min-width: 20px;
   flex: 0 0 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 2px 4px;
+  padding: 1px 3px;
   border-radius: 4px;
+  font-size: .68rem;
+  text-align: center;
   background: var(--tier-fill);
   color: #23334a;
 }
+.hierarchy-table th:has(.table-title-resize) { padding-inline-end: 16px; }
+.table-title-resize {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.table-title-resize::after {
+  content: "";
+  position: absolute;
+  inset: 5px 3px 5px auto;
+  width: 2px;
+  border-radius: 1px;
+  background: #7d89bf;
+}
+.table-title-resize:is(:hover,:focus-visible)::after { background: var(--primary); }
 @media (min-width: 701px) {
   body[data-planning-mode="split"] .planning-panes { flex-direction: row; }
   body[data-planning-mode="split"] #tableView { flex: 0 0 var(--planning-width); }
   body[data-planning-mode="split"] #tableView .table-wrap { margin-block-end: var(--planning-legend-height, 0px); }
   body[data-planning-mode="split"] #tableView .hierarchy-table :is(td,th) { height: var(--planning-row-height); }
   body[data-planning-mode="split"] #tableView .hierarchy-table th { height: var(--planning-axis-height, var(--planning-row-height)); }
-  body[data-planning-mode="split"] .hierarchy-table th:first-child { width: 210px !important; }
   body[data-planning-mode="split"] .gantt-header-row { min-height: var(--planning-row-height); }
-  body[data-planning-mode="split"] .table-name-cell { min-width: 205px; }
-  body[data-planning-mode="split"] .hierarchy-table :is(.table-cell-readonly,.table-cell-editor) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body[data-planning-mode="split"] .task-list, body[data-planning-mode="split"] .task-list-header { display: none; }
   body[data-planning-mode="split"] .pane-divider { flex-basis: 7px; cursor: col-resize; background: transparent; }
   body[data-planning-mode="split"] .pane-divider:hover, body[data-planning-mode="split"] .pane-divider:focus-visible { background: #a7b3ed; }
@@ -96,4 +114,6 @@ html[data-project-popup] :is(#tableAddLevel1Btn,.table-actions-cell,#toggleMappi
 }
 @media (pointer: coarse) {
   .header .btn, .planning-tools .btn, .planning-display summary { min-height: 38px; }
+  .hierarchy-table th:has(.table-title-resize) { padding-inline-end: 25px; }
+  .table-title-resize { width: 22px; }
 }

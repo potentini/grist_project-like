@@ -243,7 +243,9 @@ Les timelines générale et projet utilisent le **Statut** comme critère de cou
 
 **Table / Timeline** reprend la navigation du suivi. Les modes **Côte à côte**, **Table** et **Timeline** utilisent une commande **Édition** commune. Dans le mode combiné sur écran large, les lignes de la table et du calendrier sont alignées et défilent ensemble. Sélectionner une tâche partagée souligne ses apparitions dans les deux volets. Le menu **Affichage** regroupe le tri, la couleur et les colonnes. **Masquer les libellés** et **Afficher les libellés** s’appliquent aux barres et aux jalons. Les barres ont une épaisseur uniforme et les jalons gardent leur forme de losange. Sur écran tactile, un appui court ouvre les propriétés et un appui long prépare le déplacement ou le redimensionnement.
 
-La barre du haut présente les mêmes vues et commandes dans le suivi et la timeline. Les niveaux de la hiérarchie sont indiqués par un retrait et un liseré. La table et la liste de la timeline affichent les noms configurés dans le mapping, par exemple **Sous-projet**, **Livrable** ou **Étape**.
+La barre du haut présente les mêmes vues et commandes dans le suivi et la timeline. Dans la table et la liste de la timeline, un retrait léger et les repères **N1**, **N2** et **N3** indiquent le niveau. Les actions affichées dans la timeline d’un projet portent le repère **N4**. Le nom défini dans le mapping est visible au survol du repère.
+
+Pour régler la largeur de la colonne de titre, faites glisser la poignée au bord droit de son en-tête ou sélectionnez-la au clavier et utilisez les flèches gauche et droite. Le widget mémorise la largeur choisie.
 
 Le bouton **Ouvrir la timeline du projet**, près d’**Éléments dépendants**, ouvre une fenêtre avec la table et la timeline du projet complet. Depuis un chantier ou une tâche, le projet parent, ses chantiers, ses tâches et ses actions sont affichés. Une action rattachée directement à un projet ou à un chantier apparaît sous ce parent. Les autres projets sont exclus. Les dates manquantes restent visibles dans la table.
 

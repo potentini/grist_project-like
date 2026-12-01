@@ -58,6 +58,7 @@
     responsible: "170px",
     progress: "120px"
   };
+  const TABLE_TITLE_WIDTH = { min: 125, initial: 240, max: 900 };
 
   let zoomMode = "all";
   let allRecords = [];
@@ -92,6 +93,7 @@
   let timelineSortField = "default";
   let hierarchySort = HierarchySort.normalize();
   let tableVisibleFields = [...TABLE_DEFAULT_VISIBLE_FIELDS];
+  let tableTitleWidth = TABLE_TITLE_WIDTH.initial;
   let tableColumnFilters = {};
   let openTableFilterField = null;
   let currentTableId = null;
@@ -197,7 +199,7 @@
     return {
       zoomMode,
       rangeLayoutVersion: 2,
-      ...(planningLayout ? { planningLayoutVersion: 1 } : {}),
+      ...(planningLayout ? { planningLayoutVersion: 1, tableTitleWidth } : {}),
       colorField,
       labelsVisible,
       compactChildren,
@@ -238,6 +240,7 @@
     if (planningLayout) {
       if (!s.planningLayoutVersion && allowEditing !== tableAllowEditing) allowEditing = false;
       tableAllowEditing = allowEditing;
+      if (Number.isFinite(s.tableTitleWidth)) tableTitleWidth = clampTitleWidth(s.tableTitleWidth);
     }
     if (s.expandedNodes && typeof s.expandedNodes === "object") expandedNodes = { ...s.expandedNodes };
     const savedTableExpansion = s.tableExpandedNodes ?? s.expandedNodes;
@@ -1179,7 +1182,6 @@
 
   function buildSidebarMeta(node) {
     const parts = [];
-    if (planningLayout) parts.push(levelLabel(node.level));
     if (node.aggStart || node.aggEnd) parts.push(`${formatDateShort(node.aggStart || node.aggEnd)} – ${formatDateShort(node.aggEnd || node.aggStart)}`);
     if (node.status) parts.push(node.status);
     if (node.responsible) parts.push(node.responsible);
@@ -1201,7 +1203,7 @@
       if (track.kind === "compact") {
         const row = document.createElement("div");
         row.className = `task-row child-row level-${Math.min(3, track.parent.level + 1)} compact-row`;
-        row.style.paddingLeft = `${16 + track.parent.level * 18}px`;
+        row.style.paddingLeft = `${planningLayout ? 8 + track.parent.level * 7 : 16 + track.parent.level * 18}px`;
         row.innerHTML = `<div class="task-info"><div class="task-name">${track.nodes.length} élément(s) regroupé(s)</div><div class="task-meta">${track.parent.label}</div></div>`;
         taskListEl.appendChild(row);
         continue;
@@ -1210,7 +1212,7 @@
       const node = track.node;
       const row = document.createElement("div");
       row.className = `task-row ${node.children.length ? "parent-row" : "child-row"} level-${node.level}` + (isNodeSelected(node.id) ? " selected" : "");
-      row.style.paddingLeft = `${8 + (node.level - 1) * 18}px`;
+      row.style.paddingLeft = `${8 + (node.level - 1) * (planningLayout ? 7 : 18)}px`;
       row.dataset.nodeId = node.id;
       row.dataset.kind = "node";
 
@@ -1238,6 +1240,14 @@
       info.appendChild(main);
       info.appendChild(meta);
       row.appendChild(toggle);
+      if (planningLayout) {
+        const tier = document.createElement("span");
+        tier.className = "table-level-label";
+        tier.textContent = `N${node.level}`;
+        tier.title = levelLabel(node.level);
+        tier.setAttribute("aria-label", tier.title);
+        row.appendChild(tier);
+      }
       row.appendChild(info);
       taskListEl.appendChild(row);
     }
@@ -2961,15 +2971,17 @@
   }
 
   function renderTableHeaderCell(col) {
-    return `<th style="width:${col.width}"><div class="table-header-cell"><span>${escapeHtml(col.label)}</span>${renderTableHeaderFilter(col)}</div></th>`;
+    const handle = planningLayout && col.field === "name"
+      ? `<span class="table-title-resize" role="separator" tabindex="0" aria-label="Largeur de la colonne titre" aria-orientation="vertical" aria-valuemin="${TABLE_TITLE_WIDTH.min}" aria-valuemax="${TABLE_TITLE_WIDTH.max}" aria-valuenow="${tableTitleWidth}" title="Redimensionner la colonne titre"></span>` : "";
+    const width = planningLayout ? "" : ` style="width:${col.width}"`;
+    return `<th${width}><div class="table-header-cell"><span>${escapeHtml(col.label)}</span>${renderTableHeaderFilter(col)}</div>${handle}</th>`;
   }
 
   function visibleTableFieldDefs() {
     const byField = new Map(allTableFieldDefs().map((field) => [field.field, field]));
     tableVisibleFields = sanitizeTableVisibleFields(tableVisibleFields);
-    const fields = alignedLayout()
-      ? [...new Set(["name", "status"].filter(field => tableVisibleFields.includes(field)).concat(tableVisibleFields))]
-      : tableVisibleFields;
+    const leading = alignedLayout() ? ["name", "status"] : planningLayout ? ["name"] : [];
+    const fields = [...new Set(leading.filter(field => tableVisibleFields.includes(field)).concat(tableVisibleFields))];
     return fields.map(field => byField.get(field)).filter(Boolean);
   }
 
@@ -3037,6 +3049,8 @@
 
   function renderTableView() {
     if (!hierarchyTableWrapEl) return;
+    const restoreResizeFocus = hierarchyTableWrapEl.contains(document.activeElement)
+      && document.activeElement.matches(".table-title-resize");
     const rows = visibleTableRows();
     renderTableFieldSelect();
     if (taskCountEl) taskCountEl.textContent = `${scopedTimelineNodes().length} élément(s)`;
@@ -3047,12 +3061,13 @@
     scheduleTableReferenceRefresh(rows);
     tableColumnFilters = sanitizeTableColumnFilters(tableColumnFilters);
     const tableFields = visibleTableFieldDefs();
-    const header = tableFields.map(renderTableHeaderCell).join("") + '<th style="width:180px">Actions</th>';
+    const showActions = !planningLayout || !projectPopup;
+    const header = tableFields.map(renderTableHeaderCell).join("") + (showActions ? '<th style="width:180px">Actions</th>' : '');
     const body = rows.map((node) => {
       const color = getColorForNode(node);
-      const pad = 10 + (node.level - 1) * (planningLayout ? 17 : 24);
+      const pad = planningLayout ? 6 + (node.level - 1) * 6 : 10 + (node.level - 1) * 24;
       const tier = planningLayout
-        ? `<span class="table-level-label" title="${escapeHtml(levelLabel(node.level))}">${escapeHtml(levelLabel(node.level))}</span>`
+        ? `<span class="table-level-label" title="${escapeHtml(levelLabel(node.level))}" aria-label="${escapeHtml(levelLabel(node.level))}">N${node.level}</span>`
         : `<span class="table-level-label">N${node.level}</span>`;
       const toggle = `<button type="button" class="table-expander" data-table-toggle="${escapeHtml(node.id)}" ${node.children.length ? `aria-expanded="${isNodeExpanded(node, tableExpansion())}" aria-label="${isNodeExpanded(node, tableExpansion()) ? "Plier" : "Déplier"} ${escapeHtml(node.label)}"` : "disabled"}>${node.children.length ? (isNodeExpanded(node, tableExpansion()) ? "▾" : "▸") : ""}</button>`;
       const cells = tableFields.map((col, index) => {
@@ -3071,9 +3086,59 @@
         ? `<button type="button" class="btn btn-small row-add-btn" data-add-child="${escapeHtml(node.id)}" ${canAddChild ? "" : "disabled"}>+ ${escapeHtml(levelLabel(node.level + 1))}</button>`
         : "";
       const deleteAction = `<button type="button" class="btn btn-small row-delete-btn" data-delete-node="${escapeHtml(node.id)}" ${canDeleteNode(node) ? "" : "disabled"}>Supprimer</button>`;
-      return `<tr class="level-${node.level}${isNodeSelected(node.id) ? " selected" : ""}" data-node-id="${escapeHtml(node.id)}">${cells.join("")}<td class="table-actions-cell">${addAction}${deleteAction}</td></tr>`;
+      return `<tr class="level-${node.level}${isNodeSelected(node.id) ? " selected" : ""}" data-node-id="${escapeHtml(node.id)}">${cells.join("")}${showActions ? `<td class="table-actions-cell">${addAction}${deleteAction}</td>` : ""}</tr>`;
     }).join("");
-    hierarchyTableWrapEl.innerHTML = `<table class="hierarchy-table"><thead><tr>${header}</tr></thead><tbody>${body}</tbody></table>`;
+    let columns = "", width = "";
+    if (planningLayout) {
+      const widths = tableFields.map(col => col.field === "name" ? "var(--table-title-width)" : col.width);
+      if (showActions) widths.push("180px");
+      columns = `<colgroup>${widths.map(value => `<col style="width:${value}">`).join("")}</colgroup>`;
+      width = ` style="width:calc(${widths.join(" + ")})"`;
+      hierarchyTableWrapEl.style.setProperty("--table-title-width", `${tableTitleWidth}px`);
+    }
+    hierarchyTableWrapEl.innerHTML = `<table class="hierarchy-table"${width}>${columns}<thead><tr>${header}</tr></thead><tbody>${body}</tbody></table>`;
+    if (restoreResizeFocus) hierarchyTableWrapEl.querySelector(".table-title-resize")?.focus({ preventScroll: true });
+  }
+
+  function clampTitleWidth(width) {
+    return Math.max(TABLE_TITLE_WIDTH.min, Math.min(TABLE_TITLE_WIDTH.max, Math.round(width)));
+  }
+
+  function bindTitleColumnResize() {
+    const table = hierarchyTableWrapEl;
+    let drag;
+    const update = width => {
+      tableTitleWidth = clampTitleWidth(width);
+      table.style.setProperty("--table-title-width", `${tableTitleWidth}px`);
+      table.querySelector(".table-title-resize")?.setAttribute("aria-valuenow", String(tableTitleWidth));
+    };
+    table.addEventListener("pointerdown", event => {
+      if (drag || event.button !== 0 || !event.target.closest(".table-title-resize")) return;
+      drag = { id: event.pointerId, x: event.clientX, width: tableTitleWidth };
+      table.setPointerCapture(event.pointerId);
+      if (event.pointerType !== "touch") event.preventDefault();
+    });
+    table.addEventListener("pointermove", event => {
+      if (drag?.id === event.pointerId) update(drag.width + event.clientX - drag.x);
+    });
+    const finish = (event, commit) => {
+      if (drag?.id !== event.pointerId) return;
+      const initial = drag.width;
+      drag = null;
+      if (!commit) update(initial);
+      else if (tableTitleWidth !== initial) saveState();
+    };
+    table.addEventListener("pointerup", event => finish(event, true));
+    table.addEventListener("pointercancel", event => finish(event, false));
+    table.addEventListener("lostpointercapture", event => finish(event, false));
+    table.addEventListener("keydown", event => {
+      if (!event.target.matches(".table-title-resize")) return;
+      const widths = { ArrowLeft: tableTitleWidth - 16, ArrowRight: tableTitleWidth + 16, Home: TABLE_TITLE_WIDTH.min, End: TABLE_TITLE_WIDTH.max };
+      if (!Object.hasOwn(widths, event.key)) return;
+      event.preventDefault();
+      update(widths[event.key]);
+      saveState();
+    });
   }
 
   function readTableEditValue(input) {
@@ -3232,6 +3297,7 @@
 
   function bindTableHandlers() {
     tableAddLevel1Btn?.addEventListener("click", handleAddLevel1);
+    if (planningLayout) bindTitleColumnResize();
 
     hierarchyTableWrapEl?.addEventListener("click", async (e) => {
       const filterToggle = e.target.closest("[data-table-filter-toggle]");

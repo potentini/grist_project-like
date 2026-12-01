@@ -5620,7 +5620,7 @@
       $("timelineTitle").textContent =
         "Timeline — " + title("projects", project);
       $("timelineFrame").src =
-        "timeline.html?projectPopup=1&v=20261201-hierarchy-nav";
+        "timeline.html?projectPopup=1&v=20261201-column-width";
       $("projectTimeline").showModal();
     },
     true,

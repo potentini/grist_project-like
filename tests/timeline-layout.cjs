@@ -17,8 +17,11 @@ const fixture = require('./timeline-fixture.cjs');
       await page.goto(new URL('timeline.html', origin).href);
       const table = page.locator('#tableView'), timeline = page.locator('#ganttContainer');
       await table.locator('.hierarchy-table').waitFor();
-      await table.getByText('Livrable', { exact: true }).first().waitFor();
-      assert.equal(await table.getByText('Étape', { exact: true }).count() > 0, true);
+      for (const [level, name] of [[2, 'Livrable'], [3, 'Étape']]) {
+        const label = table.locator(`tr.level-${level} .table-level-label`).first();
+        assert.equal(await label.innerText(), `N${level}`);
+        assert.equal(await label.getAttribute('title'), name);
+      }
       const topBar = () => page.locator('.workspace-header :is(nav,.workspace-commands)').allTextContents();
       const topBarBounds = () => page.locator('.workspace-header > :is(nav,.workspace-commands)').evaluateAll(elements => elements.map(element => {
         const { x, y, width, height } = element.getBoundingClientRect();
@@ -52,6 +55,32 @@ const fixture = require('./timeline-fixture.cjs');
 
       await page.locator('button[data-planning-mode=table]').click();
       assert.equal(await timeline.isVisible(), false);
+      const handle = table.getByRole('separator', { name: 'Largeur de la colonne titre' });
+      const titleWidth = () => table.locator('th').first().evaluate(element => element.getBoundingClientRect().width);
+      const initialTitleWidth = await titleWidth();
+      const { x, y, width: handleWidth, height: handleHeight } = await handle.boundingBox();
+      const start = { x: x + handleWidth / 2, y: y + handleHeight / 2 };
+      if (touch) {
+        const session = await page.context().newCDPSession(page);
+        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+        await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start.x + 64, y: start.y }] });
+        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await session.detach();
+      } else {
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        await page.mouse.move(start.x + 64, start.y, { steps: 4 });
+        await page.mouse.up();
+      }
+      assert.equal(await handle.getAttribute('aria-valuenow'), '304');
+      assert.equal(await titleWidth(), initialTitleWidth + 64);
+      if (!touch) {
+        await handle.press('ArrowLeft');
+        assert.equal(await titleWidth(), initialTitleWidth + 48);
+      }
+      await page.reload();
+      await handle.waitFor();
+      assert.equal(await titleWidth(), initialTitleWidth + (touch ? 64 : 48));
       await page.locator('#toggleDateEditBtn').click();
       assert.equal(await page.locator('#toggleDateEditBtn').getAttribute('aria-pressed'), 'true');
       assert.equal(await table.locator('[data-field=progress]').first().isEnabled(), true);
@@ -61,7 +90,9 @@ const fixture = require('./timeline-fixture.cjs');
       assert.equal(await page.locator('#toggleDateEditBtn').getAttribute('aria-pressed'), 'true');
       const milestone = timeline.locator('.gantt-milestone[data-node-id^="L3:src:Taches:1"]').first();
       await milestone.waitFor();
-      assert.match(await timeline.locator('.task-row[data-node-id^="L3:src:Taches:1"]').first().innerText(), /Étape/);
+      const taskTier = timeline.locator('.task-row[data-node-id^="L3:src:Taches:1"] .table-level-label').first();
+      assert.equal(await taskTier.innerText(), 'N3');
+      assert.equal(await taskTier.getAttribute('title'), 'Étape');
       const shape = await milestone.evaluate(node => {
         const style = getComputedStyle(node);
         return { width: style.width, height: style.height, transform: new DOMMatrix(style.transform).a };
@@ -101,6 +132,6 @@ const fixture = require('./timeline-fixture.cjs');
       assert.deepEqual(errors, []);
       await page.close();
     }
-    console.log('PASS planning modes, aligned rows, shared selection, labels, uniform bars, preserved milestones and touch editing');
+    console.log('PASS planning modes, aligned rows, shared selection, compact levels, persistent title resize, labels, uniform bars, milestones and touch editing');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
