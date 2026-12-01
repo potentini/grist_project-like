@@ -491,8 +491,7 @@
   function scopeMatch(source, nativeIds, k, r, nativeScope=false) {
     if (!source || !nativeIds) return true;
     const nativeMatch = (kind, row) => scopeMatch(source, nativeIds, kind, row, nativeScope);
-    // In the general action view, project ancestors are display context only.
-    // Their native scope must not prune branches containing transverse actions.
+    // The global action list ignores native project filters; explicit widget filters still apply.
     if(nativeScope && view==='actions' && ['projects','streams','tasks'].includes(source))return true;
     if (k === source) return nativeIds.has(r.id);
     // Meetings and discussion points are transverse, not descendants of the
@@ -1601,18 +1600,13 @@
   function inactive(k, r) {
     return archived(k, r) || transformed(k, r);
   }
+  function outlineVisible(k, r) {
+    return !transformed(k, r) && (!archived(k, r) || $("showArchived").checked ||
+      children(k, r).some(([kind, row]) => !inactive(kind, row) || children(kind, row).length));
+  }
   function outlineRows(k, source = data[k] || []) {
     return source
-      .filter(
-        (r) =>
-          !transformed(k, r) &&
-          (!archived(k, r) ||
-            $("showArchived").checked ||
-            children(k, r).some(
-              ([kind, row]) =>
-                !inactive(kind, row) || children(kind, row).length,
-            )),
-      )
+      .filter((r) => outlineVisible(k, r))
       .sort((a, b) => compareTrackingRows(k, a, b));
   }
   let removal = null;
@@ -1948,6 +1942,29 @@
       Number(val(k, a, "Ordre") || a.id) - Number(val(k, b, "Ordre") || b.id)
     );
   }
+  const activityColumnNames = new Set([
+    "created", "createdat", "creationdate", "datecreation", "datedecreation", "dateetheuredecreation", "cree", "creele",
+    "modified", "modifiedat", "updated", "updatedat", "lastupdated", "lastupdatedat", "lastmodified", "lastmodifiedat",
+    "modificationdate", "datemodification", "datedemodification", "datededernieremodification", "dateetheuredemodification",
+    "datemiseajour", "datedemiseajour", "modifie", "modifiele", "misajourle",
+  ]);
+  function chronologicalCards(kind, source) {
+    const table = cfg(kind).table;
+    const activityColumns = meta.filter(column => column.table === table &&
+      /^(?:Date(?:Time:.*)?|Text)$/.test(column.type) &&
+      [column.colId, column.label].some(name => activityColumnNames.has(norm(name))));
+    const date = (row, field) => {
+      const value = dateText(val(kind, row, field));
+      return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
+    };
+    return source.map(row => ({
+      row,
+      day: kind === "notes" ? date(row, "Date") : date(row, "DateFin") || date(row, "DateDebut"),
+      activity: activityColumns.reduce((latest, column) =>
+        Math.max(latest, HierarchySort.date(row[column.colId]) ?? -Infinity), -Infinity),
+    })).sort((a, b) => b.day.localeCompare(a.day) || b.activity - a.activity || b.row.id - a.row.id)
+      .map(item => item.row);
+  }
   function ordered(k, source = data[k] || []) {
     return source
       .filter(
@@ -2011,7 +2028,7 @@
       : raw || "Date non renseignée";
     return title("notes", note) + " · " + date;
   }
-  function cardFacts(k, r, rich = true) {
+  function cardFacts(k, r, rich = true, showActionProjects = false) {
     const facts = [];
     const add = (f, value, label) => {
       if (value !== "" && value != null) {
@@ -2032,6 +2049,10 @@
     };
     add("Responsable", displayValue(k, r, "Responsable"));
     add("ResponsableDiPSi", displayValue(k, r, "ResponsableDiPSi"));
+    if (showActionProjects) {
+      const projects = actionFollowupProjects(r);
+      add("Projet", projects.map(project => title("projects", project)).join(", "), projects.length > 1 ? "Projets" : kindLabels.projects);
+    }
     add("Date", dateValue("Date"));
     add(
       "DateDebut",
@@ -2085,13 +2106,13 @@
     }
     return html;
   }
-  function item(k, r, level = 0, rich = false) {
+  function item(k, r, level = 0, rich = false, showActionProjects = false) {
     const note = k === "points" ? targets("points", r, "NoteOrigine")[0] : null;
     const context = note ? pointMeetingContext(r) : "";
     const labelledContext = note
       ? "Réunion : " + context.replace(" · ", " ; Date : ")
       : "Réunion : non renseignée";
-    return `<button class="item ${rich ? "compact-card" : ""} level${level} ${selection?.k === k && selection.id === r.id ? "selected" : ""}" data-kind="${k}" data-id="${r.id}"><span class="item-kind">${kindLabels[k]}</span><strong>${esc(title(k, r))}</strong>${k === "points" ? `<small class="point-origin">${esc(labelledContext)}</small>` : ""}${archived(k, r) ? '<span class="badge">État : Archivé</span>' : ""}${transformed(k, r) ? '<span class="badge">État : Transformé</span>' : ""}${cardFacts(k, r, rich)}</button>`;
+    return `<button class="item ${rich ? "compact-card" : ""} level${level} ${selection?.k === k && selection.id === r.id ? "selected" : ""}" data-kind="${k}" data-id="${r.id}"><span class="item-kind">${kindLabels[k]}</span><strong>${esc(title(k, r))}</strong>${k === "points" ? `<small class="point-origin">${esc(labelledContext)}</small>` : ""}${archived(k, r) ? '<span class="badge">État : Archivé</span>' : ""}${transformed(k, r) ? '<span class="badge">État : Transformé</span>' : ""}${cardFacts(k, r, rich, showActionProjects)}</button>`;
   }
   function filterOptions() {
     scopeAllowed = new WeakMap();
@@ -2191,9 +2212,7 @@
     const kids = children(k, r)
       .map(([kind, row]) => tree(kind, row, filtered))
       .filter(Boolean);
-    const visible =
-      !filtered ||
-      (view === "actions" ? k === "actions" && matches(k, r) : matches(k, r));
+    const visible = !filtered || matches(k, r);
     return visible ||
       kids.length ||
       (filtered &&
@@ -2229,7 +2248,7 @@
       const enabled = supported && !m.isFormula;
       return `<button type="button" class="card-quick-button" data-quick-field="${field}" data-quick-kind="${k}" data-quick-id="${r.id}" ${enabled ? "" : "disabled"} aria-label="Modifier ${field === "Statut" ? "le statut" : "l’avancement"} de ${esc(title(k, r))}" title="${field}${enabled ? "" : " : champ non mappé, calculé ou non modifiable"}">${field === "Avancement" ? '<span aria-hidden="true">%</span>' : '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 6h12M9 12h12M9 18h12M3 6h2M3 12h2M3 18h2"/></svg>'}</button>`;
     }).join("")}</div>` : move;
-    return `<div class="tree-node" data-tree-kind="${k}" data-tree-id="${r.id}"><div class="tree-row" data-drop-kind="${k}" data-drop-id="${r.id}" ${movable ? `draggable="${editionEnabled && !editing && !moving && !demo}" data-drag-kind="${k}" data-drag-id="${r.id}"` : ""}>${kids.length ? `<button class="fold" type="button" data-fold="${key}" aria-expanded="${open}" aria-label="${open ? "Plier" : "Déplier"} ${esc(title(k, r))}">${open ? "▾" : "▸"}</button>` : '<span class="fold-spacer"></span>'}${item(k, r, 0, context.startsWith("left-"))}${quickButtons}</div>${kids.length ? `<div class="tree-children" ${open ? "" : "hidden"}>${kids.map((n) => branch(n, context, { k, r })).join("")}</div>` : ""}</div>`;
+    return `<div class="tree-node" data-tree-kind="${k}" data-tree-id="${r.id}"><div class="tree-row" data-drop-kind="${k}" data-drop-id="${r.id}" ${movable ? `draggable="${editionEnabled && !editing && !moving && !demo}" data-drag-kind="${k}" data-drag-id="${r.id}"` : ""}>${kids.length ? `<button class="fold" type="button" data-fold="${key}" aria-expanded="${open}" aria-label="${open ? "Plier" : "Déplier"} ${esc(title(k, r))}">${open ? "▾" : "▸"}</button>` : '<span class="fold-spacer"></span>'}${item(k, r, 0, context.startsWith("left-"), k === "actions" && context === "left-actions")}${quickButtons}</div>${kids.length ? `<div class="tree-children" ${open ? "" : "hidden"}>${kids.map((n) => branch(n, context, { k, r })).join("")}</div>` : ""}</div>`;
   }
   let quickUpdate = null;
   function openQuickUpdate(k, id, field) {
@@ -2349,6 +2368,7 @@
         .forEach((b) => b.classList.toggle("active", b.dataset.view === view));
       $("unlinked").closest("label").hidden = view !== "actions";
       $("overdue").closest("label").hidden = view !== "actions";
+      $("hierarchySortSettings").hidden = view === "actions";
     }
     $("resetFilters").disabled = !(
       Object.values(quickSelections).some(values => values.length) ||
@@ -2358,10 +2378,14 @@
     const context = "left-" + view;
     let html = "";
     if (view === "notes")
-      html = outlineRows("notes")
+      html = chronologicalCards(view, (data.notes || []).filter(r => outlineVisible("notes", r)))
         .map((r) => branch(tree("notes", r, true), context))
         .join("");
-    else if (view === "streams" || (phoneMode && view === "actions"))
+    else if (view === "actions")
+      html = chronologicalCards(view, (data.actions || []).filter(r => !transformed("actions", r) && matches("actions", r)))
+        .map((r) => branch({ k: "actions", r, kids: [] }, context))
+        .join("");
+    else if (view === "streams")
       html = outlineRows(view)
         .map((r) => branch(tree(view, r, true), context))
         .join("");
@@ -2387,7 +2411,7 @@
       html += `<section class="unassigned" data-drop-kind="unassigned" data-drop-id="0"><h3>Actions sans rattachement au projet</h3>${standalone || '<p class="muted">Aucune action autonome.</p>'}</section>`;
     }
     $("list").innerHTML =
-      `<div class="actions"><button data-new="${view === "projects" ? "projects" : view}">+ ${view === "projects" ? cfg("projects").label || "Projet" : view === "notes" ? cfg("notes").label || "Note / réunion" : view === "streams" ? cfg("streams").label || "Chantier" : cfg("actions").label || "Action"}</button>${view === "notes" ? '<button type="button" data-meeting-followup>Suivi</button>' : view === "actions" ? '<button type="button" data-action-followup>Suivi</button>' : ""}<button data-fold-all="close">Tout plier</button><button data-fold-all="open">Tout déplier</button></div>` +
+      `<div class="actions"><button data-new="${view === "projects" ? "projects" : view}">+ ${view === "projects" ? cfg("projects").label || "Projet" : view === "notes" ? cfg("notes").label || "Note / réunion" : view === "streams" ? cfg("streams").label || "Chantier" : cfg("actions").label || "Action"}</button>${view === "notes" ? '<button type="button" data-meeting-followup>Suivi</button>' : view === "actions" ? '<button type="button" data-action-followup>Suivi</button>' : ""}${view === "actions" ? "" : '<button data-fold-all="close">Tout plier</button><button data-fold-all="open">Tout déplier</button>'}</div>` +
       (html ||
         '<p class="empty">Aucun élément. Vérifiez le mapping ou ajustez les filtres.</p>');
     if(view==='notes' && (data.notes||[]).length) {

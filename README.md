@@ -103,8 +103,10 @@ Le brouillon reste visible en cas d’erreur et lors des rafraîchissements. Il 
 Le bouton **Édition** est désactivé à l’ouverture. En lecture, les flèches et les boutons **Tout plier / Tout déplier** restent accessibles ; les créations, modifications et déplacements sont bloqués.
 
 - **Projets** : chaque projet contient ses chantiers, leurs tâches et les actions rattachées au niveau le plus précis.
-- **Notes et réunions** : chaque note peut se déplier pour afficher ses actions.
-- **À faire** : les actions sont regroupées dans la hiérarchie projet / chantier / tâche, avec une zone pour les actions sans rattachement au projet.
+- **Notes et réunions** : les réunions les plus récentes apparaissent en premier. Chaque note peut se déplier pour afficher ses actions.
+- **À faire** : les actions sont affichées dans une seule liste, de la date de fin la plus récente à la plus ancienne. Sans date de fin, la date de début sert au tri. Le projet reste indiqué sur la carte et le bouton **Suivi** permet de retrouver les actions par projet.
+
+Dans ces deux vues, les cartes sans date apparaissent en bas. À date égale, le tri utilise l’horodatage de création ou de dernière modification le plus récent parmi ceux disponibles dans Grist, puis l’identifiant de ligne décroissant. Les colonnes Grist usuelles telles que **Created at** et **Last updated at** sont reconnues automatiquement, de même que les libellés **Date de création** et **Date de modification**.
 - Dans le panneau droit, les éléments dépendants et les actions des notes associées sont dépliables (repliés par défaut). Les liens vers les parents restent des liens simples.
 
 En mode Édition, glisser un chantier sur un projet, une tâche sur un chantier, ou une action à rattachement unique sur un projet, chantier, tâche ou réunion. Pour une action à rattachements multiples, la flèche ouvre le formulaire pour modifier les liens. La cible compatible est mise en évidence. Le bouton **Déplacer** fournit la même opération au clavier ou sur écran tactile. Un déplacement est enregistré immédiatement, sans passer par le bouton Enregistrer du formulaire.
@@ -311,7 +313,7 @@ Lorsque la vue source Grist contient toutes les lignes de sa table, elle n’imp
 
 La liste générale Notes et réunions est indépendante du périmètre Grist provenant de Projets, Chantiers ou Tâches, même réduit. Les réunions et leurs points ne sont pas des descendants de cette hiérarchie ; les actions présentées dans cette vue restent également lisibles dans leur contexte de réunion. Ce périmètre continue à filtrer le suivi de projets. Les filtres Grist directement appliqués aux réunions et les filtres choisis explicitement dans le widget restent respectés.
 
-La vue générale À faire suit la même règle transverse : les filtres Grist de la hiérarchie Projets/Chantiers/Tâches ne limitent ni ses actions ni les parents affichés comme contexte. Les actions autonomes et celles liées à des projets hors de cette sélection restent donc accessibles. La vue Projets conserve son filtrage contextuel ; les filtres Grist directement appliqués à Actions et les filtres explicites du widget restent respectés.
+Dans la vue générale À faire, les filtres Grist de la hiérarchie Projets/Chantiers/Tâches laissent accessibles les actions autonomes et celles liées à des projets hors de la sélection Grist. La vue Projets conserve son filtrage contextuel. Les filtres Grist directement appliqués à Actions et les filtres du widget restent pris en compte.
 
 Les notifications de configuration Grist ne réinitialisent plus un mapping en cours de saisie après renommage. Les sauvegardes d’options du widget (mapping, largeur des volets, tri et synchronisation de la timeline) sont sérialisées. Une révision du mapping empêche une ancienne notification de remplacer une sauvegarde plus récente. Le démarrage lit explicitement le mapping enregistré avant toute détection ; l’enregistrement capture également les libellés et cases à cocher dont l’événement de changement est encore en attente. Les champs volontairement non mappés sont conservés.
 
