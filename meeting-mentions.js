@@ -140,7 +140,11 @@ window.MeetingMentions = (() => {
       const at = current ? current.start : p.caret - query.length - 1;
       trigger = { textarea, block, ...p, at, caret: current ? current.end : p.caret, marker, current };
       const forwarding = marker === '#';
-      const source = forwarding ? [...meetingIndex, ...[...futureDrafts.values()].map(item => ({ ...item, search: norm(item.label + ' ' + item.date) }))] : indexed;
+      const today = forwarding ? ctx.today() : '';
+      const source = forwarding
+        ? [...meetingIndex, ...[...futureDrafts.values()].map(item => ({ ...item, search: norm(item.label + ' ' + item.date) }))]
+          .filter(item => /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.date >= today)
+        : indexed;
       const whole = block || ctx.kind === "actions";
       const scopeStart = whole ? 0 : p.start;
       const scopeEnd = whole ? p.value.length : p.end;
@@ -157,11 +161,11 @@ window.MeetingMentions = (() => {
           disabled: !allowed || full, path: candidate.path,
           reason: full ? 'Référence simple : retirez le rattachement actuel avant d’en choisir un autre.' : !allowed ? ctx.linkHint?.(candidate.kind) : '' };
       });
-      if (forwarding && ctx.future?.instances.length)
-        options.push({ future: true, label: 'Instance à venir…' });
       if (current) options.unshift({ remove: true, label: 'Retirer cette mention' }, { search: true, label: 'Rechercher un autre choix…' });
       else if (!forwarding && ctx.kind !== 'actions') options.push({ ref: null, label: ctx.kind === 'notes' && !block
         ? 'Créer un point sans rattachement' : 'Ne pas ajouter de rattachement' });
+      if (forwarding && ctx.future?.instances.length)
+        options.unshift({ future: true, label: 'Instance à venir…' });
       menu.setAttribute('role', 'listbox');
       menu.setAttribute('aria-label', forwarding ? 'Réunions destinataires' : 'Rattachements proposés');
       active = options.findIndex(o => !o.disabled);
@@ -218,7 +222,7 @@ window.MeetingMentions = (() => {
       instanceLabel.append(select);
       const choices = document.createElement('div');
       const dateLabel = document.createElement('label'); dateLabel.textContent = 'Date de la séance (facultative)';
-      const date = document.createElement('input'); date.type = 'date'; date.min = ctx.future.today;
+      const date = document.createElement('input'); date.type = 'date'; date.min = ctx.today();
       dateLabel.append(date);
       const creation = document.createElement('div'); creation.hidden = true;
       const create = document.createElement('button'); create.type = 'button'; create.textContent = 'Préparer la séance';

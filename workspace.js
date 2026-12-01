@@ -1270,17 +1270,16 @@
       return new Date(v * 1000).toISOString().slice(0, 10);
     return String(v).slice(0, 10);
   }
+  function localToday() {
+    const now = new Date();
+    return [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+      .map((value, index) => String(value).padStart(index ? 2 : 4, "0")).join("-");
+  }
   function overdue(r) {
     const d = dateText(val("actions", r, "DateFin"));
-    const now = new Date();
-    const today = [
-      now.getFullYear(),
-      String(now.getMonth() + 1).padStart(2, "0"),
-      String(now.getDate()).padStart(2, "0"),
-    ].join("-");
     return (
       /^\d{4}-\d{2}-\d{2}$/.test(d) &&
-      d < today &&
+      d < localToday() &&
       !["fait", "abandonne"].includes(norm(val("actions", r, "Statut")))
     );
   }
@@ -3701,14 +3700,12 @@
       options = (data.notes || []).map(row => val("notes", row, "Instance"))
         .filter(value => typeof value === "string" && value.trim()).map(value => [value, value]);
     }
-    const now = new Date();
-    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
-      .map((value, index) => String(value).padStart(index ? 2 : 4, "0")).join("-");
     const date = col("notes", "Date");
     return {
-      schema, today, canSetDate: !!date && !date.isFormula && /^(Text|Date.*)$/.test(date.type),
+      schema, canSetDate: !!date && !date.isFormula && /^(Text|Date.*)$/.test(date.type),
       instances: [...new Map(options)].sort((a,b) => a[1].localeCompare(b[1], "fr", {numeric:true})).map(([value,label]) => ({value,label})),
       sessions(value) {
+        const today = localToday();
         return meetings.filter(meeting => {
           const note = rowsById.get(meeting.id);
           const status = norm(val("notes", note, "Etat"));
@@ -3810,7 +3807,7 @@
       note.id, new Set(values(val("notes", note, "PointsReportes")).map(Number)),
     ]));
     const composer = MeetingMentions.create({ kind: k, form, content, enabled: true, schema: meetingMentionSchema(k), candidates, blocks,
-      forwardSchema, meetings,
+      forwardSchema, meetings, today: localToday,
       future: forwardSchema ? futureMeetingOptions(meetings, forwardMeetings) : null,
       linkHint: k === "actions" ? actionMentionMappingHint : undefined,
       canForward: (id, block) => !block?.id || !alreadyForwarded.get(id)?.has(block.id),

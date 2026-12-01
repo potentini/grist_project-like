@@ -9,6 +9,7 @@ const { make, setup } = require('./mentions-fixture.cjs');
       const fixture = make(true);
       fixture.meta.push({ id: 2100, parentId: 4, table: 'Notes', colId: 'PointsReportes', type: 'RefList:Points', isFormula: false });
       fixture.data.notes[1].Instance = 'Comité Échéances';
+      fixture.data.notes[1].Date = '2099-12-01';
       fixture.data.notes[1].PointsReportes = ['L', 99];
       const context = await browser.newContext({ viewport: { width, height: 900 }, screen: { width, height: 900 }, hasTouch: width < 1000, isMobile: width === 390 });
       await context.addInitScript(setup, fixture);
@@ -41,7 +42,7 @@ const { make, setup } = require('./mentions-fixture.cjs');
       await notes.pressSequentially('avec un suivi #echeances');
       await destination.waitFor();
       if (width === 390) await destination.tap();
-      else await notes.press('Enter');
+      else { await notes.press('ArrowDown'); await notes.press('Enter'); }
       assert.equal(await notes.evaluate(el => el === document.activeElement && el.selectionStart === el.value.length), true);
       await notes.pressSequentially('avant vendredi.');
       assert.match(await notes.inputValue(), /Nouveau sujet à revoir @\[Auto-évaluation Hcéres\] avec un suivi #\[Autre réunion\] avant vendredi\./);

@@ -2,6 +2,13 @@ const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { make, setup } = require("./mentions-fixture.cjs");
 
+function localDate(offset) {
+  const date = new Date();
+  date.setDate(date.getDate() + offset);
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map(value => String(value).padStart(2, "0")).join("-");
+}
+
 (async () => {
   const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--no-sandbox"] });
   try {
@@ -20,6 +27,11 @@ const { make, setup } = require("./mentions-fixture.cjs");
       fixture.data.notes[1].Instance = 10;
       fixture.data.notes[1].Date = "2099-12-01";
       fixture.data.notes[1].Etat = "Prévue";
+      fixture.data.notes.push(
+        { ...fixture.data.notes[1], id: 3, Code: "N003", Titre: "Séance passée", Date: localDate(-1), Instance: 0 },
+        { ...fixture.data.notes[1], id: 4, Code: "N004", Titre: "Séance du jour", Date: localDate(0), Instance: 0 },
+        { ...fixture.data.notes[1], id: 5, Code: "N005", Titre: "Séance sans date", Date: null, Instance: 0 },
+      );
       const ctx = await browser.newContext({
         viewport: { width, height: 900 }, screen: { width, height: 900 },
         hasTouch: width < 1000, isMobile: width === 390,
@@ -45,7 +57,16 @@ const { make, setup } = require("./mentions-fixture.cjs");
       const notes = page.locator("#editForm [name=Contenu]");
       const destinations = page.getByRole("listbox", { name: "Réunions destinataires" });
       const chooser = page.getByRole("dialog", { name: "Instance à venir" });
+      await notes.fill("Préparer le calendrier #");
+      await destinations.getByRole("option", { name: "Instance à venir…", exact: true }).waitFor();
+      const options = destinations.getByRole("option");
+      assert.deepEqual(await options.locator("span").allTextContents(), ["Instance à venir…", "Autre réunion", "Séance du jour"]);
+      assert.equal(await options.first().getAttribute("aria-selected"), "true");
+      await notes.fill("Préparer le calendrier #passée");
+      await destinations.getByText("Aucune séance trouvée.").waitFor();
+      assert.deepEqual(await options.locator("span").allTextContents(), ["Instance à venir…"]);
       await notes.fill("Préparer le calendrier #Codir");
+      await options.getByText("Autre réunion", { exact: true }).waitFor();
       await destinations.getByRole("option", { name: "Instance à venir…", exact: true }).click();
       assert.equal(await chooser.getByLabel("Instance", { exact: true }).inputValue(), "0");
       assert.equal(await chooser.getByRole("button", { name: /01\/12\/2099.*Autre réunion/ }).isVisible(), true);
@@ -69,7 +90,13 @@ const { make, setup } = require("./mentions-fixture.cjs");
       await page.getByRole("option", { name: /Projets — Auto-évaluation/ }).click();
       assert.doesNotMatch(await recap.innerText(), /Sans rattachement direct/);
       await notes.fill(await notes.inputValue() + "\n\nValider les invitations #Codir");
-      await destinations.getByRole("option", { name: pendingLabel, exact: true }).click();
+      if (date) await destinations.getByRole("option", { name: pendingLabel, exact: true }).click();
+      else {
+        await options.getByText("Autre réunion", { exact: true }).waitFor();
+        assert.deepEqual(await options.locator("span").allTextContents(), ["Instance à venir…", "Autre réunion"]);
+        await options.first().click();
+        await chooser.getByRole("button", { name: pendingLabel, exact: true }).click();
+      }
       assert.match(await recap.innerText(), /Valider les invitations · Sans rattachement direct/);
       assert.equal(await page.evaluate(() => writes.length), 0);
       if (width === 1440) {
@@ -91,19 +118,20 @@ const { make, setup } = require("./mentions-fixture.cjs");
       await page.locator("#editForm").waitFor({ state: "hidden" });
       const model = await page.evaluate(() => ({ data: testDb.data, batches }));
       assert.equal(model.batches.length, 1);
-      assert.equal(model.data.notes.length, 3);
-      assert.equal(model.data.notes[2].Instance, 10);
-      assert.equal(model.data.notes[2].Etat, date ? "Prévue" : "Brouillon");
+      assert.equal(model.data.notes.length, 6);
+      const session = model.data.notes.find(note => note.id === 6);
+      assert.equal(session.Instance, 10);
+      assert.equal(session.Etat, date ? "Prévue" : "Brouillon");
       if (date) {
         const dateType = fixture.meta.find(col => col.table === "Notes" && col.colId === "Date").type;
-        assert.equal(model.data.notes[2].Date, dateType.startsWith("Date") ? Date.parse(date) / 1000 : date);
+        assert.equal(session.Date, dateType.startsWith("Date") ? Date.parse(date) / 1000 : date);
       }
-      assert.deepEqual(model.data.notes[2].PointsReportes, ["L", 2, 3]);
+      assert.deepEqual(session.PointsReportes, ["L", 2, 3]);
       assert.deepEqual(model.data.points[1].Projets, ["L", 1]);
       assert.deepEqual(model.data.points[2].Projets, ["L"]);
       assert.equal(model.data.points[2].NoteOrigine, 1);
       if (width === 390) await page.locator("#phoneBack").click();
-      await page.locator('#list [data-kind=notes][data-id="3"]').click();
+      await page.locator('#list [data-kind=notes][data-id="6"]').click();
       const agenda = page.locator("#detail [data-meeting-points]");
       await agenda.getByRole("heading", { name: "Points à traiter" }).waitFor();
       assert.equal(await agenda.getByText("Valider les invitations", { exact: true }).first().isVisible(), true);
