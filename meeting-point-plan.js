@@ -1,6 +1,7 @@
 /* Pure transaction planning for the meeting and action editors. No network or DOM. */
 window.MeetingPointPlan = (() => {
-  const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
+  const comparable = value => Array.isArray(value) && value.length === 1 && value[0] === 'L' ? '' : value ?? '';
+  const same = (a, b) => JSON.stringify(comparable(a)) === JSON.stringify(comparable(b));
   const values = v => Array.isArray(v) ? v.filter((x, i) => !(i === 0 && x === 'L')) : v == null || v === '' ? [] : [v];
   const fieldsByKind = { projects: 'Projets', streams: 'Chantiers', tasks: 'Taches' };
   function make(ctx) {
@@ -154,7 +155,56 @@ window.MeetingPointPlan = (() => {
     }
     if (forwardsByMeeting.size) {
       const column = requireColumn('notes', 'PointsReportes', ['RefList:' + table('points')]);
+      let nextMeetingId = Math.max(nextId('notes'), primaryId + 1);
+      const noteCode = col('notes', 'Code');
+      const usedNoteCodes = new Set((fresh.notes || []).map(row => String(row[noteCode?.colId])));
+      if (noteCode && fields[noteCode.colId]) usedNoteCodes.add(String(fields[noteCode.colId]));
       for (const [id, pointIds] of forwardsByMeeting) {
+        if (id < 0) {
+          const draft = (state.futureMeetings || []).find(item => item.id === id);
+          if (!draft) throw Error('Séance à préparer introuvable dans le brouillon.');
+          const instance = requireColumn('notes', 'Instance', [/^Ref(?:List)?:/, 'Choice', 'Text']);
+          const isRef = /^Ref/.test(instance.type);
+          if (isRef && !ctx.instances?.has(draft.instance)) throw Error('L’instance choisie n’est plus disponible.');
+          if (!isRef && (typeof draft.instance !== 'string' || !draft.instance.trim())) throw Error('Choisissez une instance.');
+          if (instance.type === 'Choice' && !(JSON.parse(instance.widgetOptions || '{}').choices || []).includes(draft.instance))
+            throw Error('L’instance choisie n’est plus disponible.');
+          const date = col('notes', 'Date'), status = col('notes', 'Etat');
+          const day = value => typeof value === 'number' ? new Date(value * 1000).toISOString().slice(0, 10) : String(value || '').slice(0, 10);
+          const iso = draft.date || '';
+          if (iso && (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || !Number.isFinite(Date.parse(iso))))
+            throw Error('Choisissez une date de réunion valide.');
+          const existing = (fresh.notes || []).some(row =>
+            row.id !== primaryId && !ctx.inactive('notes', row) &&
+            values(row[instance.colId]).includes(draft.instance) && day(row[date?.colId]) === iso &&
+            (!row[status?.colId] || (iso ? !['Annulée', 'Tenue'].includes(row[status?.colId]) : row[status?.colId] === 'Brouillon')),
+          );
+          if (existing)
+            throw Error('Une séance existe déjà pour cette instance à cette date. Rouvrez l’éditeur pour la choisir. Le brouillon est conservé.');
+          const delta = {
+            [instance.colId]: instance.type.startsWith('RefList:') ? ['L', draft.instance] : draft.instance,
+            [column.colId]: ['L', ...pointIds],
+          };
+          const title = col('notes', 'Titre');
+          if (title && !title.isFormula) delta[requireColumn('notes', 'Titre', ['Text']).colId] = draft.title;
+          if (iso) {
+            const m = requireColumn('notes', 'Date', ['Text', /^Date/]);
+            delta[m.colId] = m.type.startsWith('Date') ? Date.parse(iso + 'T00:00:00Z') / 1000 : iso;
+          }
+          if (status && !status.isFormula) {
+            const state = iso ? 'Prévue' : 'Brouillon';
+            if (status.type === 'Text' || status.type === 'Choice' && (JSON.parse(status.widgetOptions || '{}').choices || []).includes(state))
+              delta[status.colId] = state;
+          }
+          if (noteCode && !noteCode.isFormula && noteCode.type === 'Text') {
+            let codeId = nextMeetingId, value;
+            do { value = 'N' + String(codeId++).padStart(3, '0'); } while (usedNoteCodes.has(value));
+            usedNoteCodes.add(value);
+            delta[noteCode.colId] = value;
+          }
+          actions.push(['AddRecord', table('notes'), nextMeetingId++, delta]);
+          continue;
+        }
         const destination = requireRow('notes', id);
         const existing = values(destination[column.colId]).map(Number).filter(Boolean);
         if ([...pointIds].every(pointId => existing.includes(pointId))) continue;

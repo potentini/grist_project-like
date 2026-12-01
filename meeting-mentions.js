@@ -14,7 +14,8 @@ window.MeetingMentions = (() => {
       return !initial || ['title', 'content', 'decision'].some(f => b[f] !== initial[f]) || !same(b.refs, initial.refs) || !same(b.forwards || [], initial.forwards || []);
     };
     let blocks = copy(initialBlocks), touched = false, pending = null, locked = false, dead = false;
-    const inlineMentions = new Map();
+    const inlineMentions = new Map(), futureDrafts = new Map();
+    let nextFutureId = -1;
     let pointBaseRefs = copy(ctx.initialRefs || []);
     let timer, trigger = null, active = 0, options = [], proposal = null, composing = false;
     const listeners = [], observed = new WeakSet(), controlsBeforeLock = new Map();
@@ -30,7 +31,9 @@ window.MeetingMentions = (() => {
       hint.id = 'actionMentionHelp';
       content.setAttribute('aria-describedby', hint.id);
     }
-    if (ctx.forwardSchema) hint.textContent += ' Tapez # pour reporter un point vers une réunion existante.';
+    if (ctx.forwardSchema) hint.textContent += ctx.future?.instances.length
+      ? ' Tapez # pour reporter un point ou préparer une séance à venir.'
+      : ' Tapez # pour reporter un point vers une réunion existante.';
     const notice = document.createElement('p');
     notice.className = 'mention-message'; notice.setAttribute('role', 'status');
     const toolbar = document.createElement('div'); toolbar.className = 'actions';
@@ -41,7 +44,8 @@ window.MeetingMentions = (() => {
     proposalBox.className = 'mention-proposal';
     const cards = document.createElement('div'); cards.className = 'mention-blocks';
     const pointChips = document.createElement('div'); pointChips.className = 'mention-chips';
-    root.append(hint, toolbar, notice, proposalBox, pointChips, cards);
+    const recap = document.createElement('div'); recap.className = 'mention-forward-summary'; recap.hidden = true;
+    root.append(hint, toolbar, notice, recap, proposalBox, pointChips, cards);
     content.after(root);
     const menu = document.createElement('div');
     menu.className = 'mention-menu'; menu.id = 'mention-menu-' + crypto.randomUUID();
@@ -50,11 +54,14 @@ window.MeetingMentions = (() => {
     form.append(menu);
     const indexed = ctx.candidates.map(c => ({ ...c, search: norm(c.search) }));
     const meetingIndex = (ctx.meetings || []).map(meeting => ({ ...meeting, search: norm(meeting.search) }));
-    const meetingLabel = id => meetingIndex.find(meeting => meeting.id === id)?.label || 'Réunion #' + id;
+    const meetingLabel = id => futureDrafts.get(id)?.label || meetingIndex.find(meeting => meeting.id === id)?.label || 'Réunion #' + id;
     const refLabel = ref => ctx.label(ref) || `${ref.kind} #${ref.id} — non retrouvé`;
     const changed = () => touched ||
       (ctx.kind === 'points' && !same(ctx.readRefs(), ctx.initialRefs));
-    function notify() { form.dispatchEvent(new CustomEvent('notecomposerchange', { bubbles: true })); }
+    function notify() {
+      renderForwardSummary();
+      form.dispatchEvent(new CustomEvent('notecomposerchange', { bubbles: true }));
+    }
     function on(element, name, fn, capture = false) {
       element.addEventListener(name, fn, capture);
       listeners.push(() => element.removeEventListener(name, fn, capture));
@@ -133,7 +140,7 @@ window.MeetingMentions = (() => {
       const at = current ? current.start : p.caret - query.length - 1;
       trigger = { textarea, block, ...p, at, caret: current ? current.end : p.caret, marker, current };
       const forwarding = marker === '#';
-      const source = forwarding ? meetingIndex : indexed;
+      const source = forwarding ? [...meetingIndex, ...[...futureDrafts.values()].map(item => ({ ...item, search: norm(item.label + ' ' + item.date) }))] : indexed;
       const whole = block || ctx.kind === "actions";
       const scopeStart = whole ? 0 : p.start;
       const scopeEnd = whole ? p.value.length : p.end;
@@ -150,9 +157,12 @@ window.MeetingMentions = (() => {
           disabled: !allowed || full, path: candidate.path,
           reason: full ? 'Référence simple : retirez le rattachement actuel avant d’en choisir un autre.' : !allowed ? ctx.linkHint?.(candidate.kind) : '' };
       });
+      if (forwarding && ctx.future?.instances.length)
+        options.push({ future: true, label: 'Instance à venir…' });
       if (current) options.unshift({ remove: true, label: 'Retirer cette mention' }, { search: true, label: 'Rechercher un autre choix…' });
       else if (!forwarding && ctx.kind !== 'actions') options.push({ ref: null, label: ctx.kind === 'notes' && !block
         ? 'Créer un point sans rattachement' : 'Ne pas ajouter de rattachement' });
+      menu.setAttribute('role', 'listbox');
       menu.setAttribute('aria-label', forwarding ? 'Réunions destinataires' : 'Rattachements proposés');
       active = options.findIndex(o => !o.disabled);
       menu.replaceChildren();
@@ -172,7 +182,7 @@ window.MeetingMentions = (() => {
       });
       const count = document.createElement('p'); count.className = 'mention-hint';
       count.textContent = matches.length > 12 ? `${matches.length} résultats — précisez la recherche.`
-        : matches.length ? `${matches.length} résultat(s)` : 'Aucun élément trouvé.';
+        : matches.length ? `${matches.length} résultat(s)` : options.some(option => option.future) ? 'Aucune séance trouvée.' : 'Aucun élément trouvé.';
       menu.append(count);
       menu.hidden = false;
       textarea.setAttribute('aria-controls', menu.id); textarea.setAttribute('aria-expanded', 'true');
@@ -187,10 +197,98 @@ window.MeetingMentions = (() => {
       return !refs.some(r => r.kind === ref.kind && r.id === ref.id) &&
         refs.filter(r => r.kind === ref.kind).length >= (ctx.linkLimit?.(ref.kind) ?? Infinity);
     }
+    function futureChooser(t) {
+      const current = t.current?.destination;
+      const occupied = mentionsIn(t.value.slice(t.block ? 0 : t.start, t.block ? t.value.length : t.end))
+        .filter(mention => mention.start + (t.block ? 0 : t.start) !== t.current?.start);
+      const query = t.current ? '' : t.value.slice(t.at + 1, t.caret);
+      const panel = document.createElement('div');
+      panel.className = 'mention-future';
+      const instanceLabel = document.createElement('label');
+      instanceLabel.textContent = 'Instance';
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', 'Instance');
+      select.append(new Option('Choisir une instance…', ''));
+      for (const [index, instance] of ctx.future.instances.entries()) select.append(new Option(instance.label, String(index)));
+      const suggested = ctx.future.instances.map((item, index) => ({ index, label: norm(item.label) }))
+        .filter(item => query.trim() && item.label.includes(norm(query.trim())));
+      const prior = ctx.future.instances.findIndex(item => item.value === futureDrafts.get(current)?.instance);
+      if (prior >= 0) select.value = String(prior);
+      else if (suggested.length === 1) select.value = String(suggested[0].index);
+      instanceLabel.append(select);
+      const choices = document.createElement('div');
+      const dateLabel = document.createElement('label'); dateLabel.textContent = 'Date de la séance (facultative)';
+      const date = document.createElement('input'); date.type = 'date'; date.min = ctx.future.today;
+      dateLabel.append(date);
+      const creation = document.createElement('div'); creation.hidden = true;
+      const create = document.createElement('button'); create.type = 'button'; create.textContent = 'Préparer la séance';
+      if (ctx.future.canSetDate) creation.append(dateLabel);
+      creation.append(create);
+      const feedback = document.createElement('p'); feedback.className = 'mention-hint'; feedback.setAttribute('role', 'status');
+      const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Annuler';
+      panel.append(instanceLabel, choices, creation, feedback, cancel);
+      const back = () => { closeMenu(); t.textarea.focus(); };
+      cancel.onclick = back;
+      panel.onkeydown = event => {
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); back(); }
+        if (event.key === 'Enter' && event.target === date) { event.preventDefault(); create.click(); }
+      };
+      function stage(destination) {
+        if (t.textarea.value !== t.value) { back(); return; }
+        replaceMention(t, mentionText('#', destination.label, { destination: destination.id }) +
+          (!t.current && !/^[\s.,;:!?)]/.test(t.value.slice(t.caret)) ? ' ' : ''));
+      }
+      function draw() {
+        choices.replaceChildren();
+        creation.hidden = true;
+        date.value = '';
+        feedback.textContent = '';
+        if (!select.value) return;
+        const instance = ctx.future.instances[Number(select.value)];
+        const candidates = [
+          ...ctx.future.sessions(instance.value),
+          ...[...futureDrafts.values()].filter(item => item.instance === instance.value),
+        ];
+        const sessions = candidates.filter(item => ctx.canForward(item.id, t.block) && !t.block?.forwards?.includes(item.id) &&
+          !occupied.some(mention => mention.destination === item.id));
+        for (const session of sessions) {
+          const button = document.createElement('button'); button.type = 'button';
+          button.textContent = (session.date && session.id > 0 ? session.date.split('-').reverse().join('/') + ' · ' : '') +
+            session.label + (!session.date && session.id > 0 ? ' · Brouillon' : '');
+          button.onclick = () => stage(session);
+          choices.append(button);
+        }
+        const add = document.createElement('button'); add.type = 'button'; add.textContent = 'Préparer une nouvelle séance…';
+        add.onclick = () => { creation.hidden = false; (ctx.future.canSetDate ? date : create).focus(); positionMenu(); };
+        choices.append(add);
+        create.onclick = () => {
+          if (!date.reportValidity()) return;
+          const sameSession = candidates.filter(item => (item.date || '') === date.value);
+          if (sameSession.length === 1 && sameSession[0].id < 0 && sessions.includes(sameSession[0])) { stage(sameSession[0]); return; }
+          if (sameSession.length) {
+            feedback.textContent = 'Une séance correspond déjà à ce choix. Sélectionnez-la dans la liste.';
+            return;
+          }
+          const draft = { id: nextFutureId--, instance: instance.value, date: date.value,
+            title: instance.label, label: instance.label + ' — ' + (date.value ? date.value.split('-').reverse().join('/') : 'à planifier') };
+          futureDrafts.set(draft.id, draft);
+          stage(draft);
+        };
+        positionMenu();
+      }
+      select.onchange = draw;
+      menu.replaceChildren(panel);
+      menu.setAttribute('role', 'dialog');
+      menu.setAttribute('aria-label', 'Instance à venir');
+      t.textarea.removeAttribute('aria-activedescendant');
+      draw();
+      select.focus();
+    }
     function choose(index) {
       const option = options[index];
       if (locked || !trigger || !option || option.disabled) return;
       let t = trigger;
+      if (option.future) { futureChooser(t); return; }
       const { ref, destination, candidate } = option;
       if (t.current && t.textarea.value !== t.value) { showMenu(t.textarea, t.block, true); return; }
       if (option.remove || option.search) {
@@ -369,6 +467,7 @@ window.MeetingMentions = (() => {
       textarea.setAttribute('aria-expanded', 'false');
       textarea.addEventListener('input', e => {
         if (e.isComposing || composing) return;
+        if (textarea === content) renderForwardSummary();
         clearTimeout(timer); timer = setTimeout(() => { timer = null; showMenu(textarea, block); }, 120);
       });
       textarea.addEventListener('compositionstart', () => { composing = true; closeMenu(); });
@@ -407,7 +506,7 @@ window.MeetingMentions = (() => {
       else startMention(content, null);
     };
     on(document, 'pointerdown', e => { if (!menu.contains(e.target) && e.target !== trigger?.textarea) closeMenu(); }, true);
-    on(menu, 'pointerdown', e => { if (e.pointerType === 'mouse') e.preventDefault(); });
+    on(menu, 'pointerdown', e => { if (e.pointerType === 'mouse' && menu.getAttribute('role') === 'listbox') e.preventDefault(); });
     on(window, 'resize', positionMenu);
     on(document, 'scroll', positionMenu, true);
     if (window.visualViewport) { on(window.visualViewport, 'resize', positionMenu); on(window.visualViewport, 'scroll', positionMenu); }
@@ -451,9 +550,50 @@ window.MeetingMentions = (() => {
       const general = remaining.map((part, index) => (index ? parts[part.i - 1] : '') + part.value).join('');
       return { preparedBlocks, general };
     }
-    function forwardState(entries = blocks) {
-      return entries.some(block => block.forwards?.length) || [...inlineMentions.values()].some(mention => mention.destination)
-        ? { forwardSchema: ctx.forwardSchema } : {};
+    function renderForwardSummary() {
+      if (!ctx.forwardSchema) return;
+      const prepared = (inlineMentions.size ? materialize().preparedBlocks : blocks)
+        .filter(block => block.forwards?.length);
+      recap.hidden = !prepared.length;
+      recap.replaceChildren();
+      if (!prepared.length) return;
+      const heading = document.createElement('strong'); heading.textContent = 'Renvois à enregistrer';
+      const access = document.createElement('p');
+      access.textContent = 'Si les restrictions du suivi sont actives, le propriétaire enregistre le renvoi. Les participants de la séance destinataire auront accès au point et à ses actions.';
+      recap.append(heading, access);
+      for (const block of prepared) {
+        const item = document.createElement('div');
+        const text = document.createElement('span');
+        const linkStatus = block.lockedRefs?.length ? 'Rattachement à vérifier · ' :
+          block.refs.length ? '' : 'Sans rattachement direct · ';
+        text.textContent = block.title + ' · ' + linkStatus + 'Reporté vers ' + block.forwards.map(meetingLabel).join(', ');
+        item.append(text);
+        if (!block.refs.length) {
+          const button = document.createElement('button'); button.type = 'button'; button.textContent = 'Ajouter un rattachement';
+          button.onclick = () => {
+            const original = blocks.find(entry => entry.uid === block.uid);
+            const textarea = original ? blockTextarea(original.uid) : content;
+            if (!textarea || textarea.readOnly) return;
+            const index = Number(block.uid.split(':')[1]);
+            const offset = original ? textarea.value.length :
+              textarea.value.split(/(\n[ \t]*\n(?:[ \t]*\n)*)/).slice(0, index + 1).join('').length;
+            textarea.focus(); textarea.setSelectionRange(offset, offset);
+            startMention(textarea, original || null);
+          };
+          item.append(button);
+        }
+        recap.append(item);
+      }
+    }
+    function forwardState(entries = blocks, includeInline = true) {
+      const destinations = [
+        ...entries.flatMap(block => block.forwards || []),
+        ...(includeInline ? [...inlineMentions.values()].map(mention => mention.destination) : []),
+      ];
+      const futureMeetings = [...new Set(destinations)].filter(id => futureDrafts.has(id)).map(id => futureDrafts.get(id));
+      return destinations.some(Boolean)
+        ? { forwardSchema: ctx.forwardSchema, ...(futureMeetings.length ? { futureSchema: ctx.future.schema, futureMeetings: copy(futureMeetings) } : {}) }
+        : {};
     }
     function snapshot() {
       if (ctx.kind === 'actions') {
@@ -462,19 +602,25 @@ window.MeetingMentions = (() => {
         return { general: text, state: { version: 1, schema: ctx.schema, refs, pending: copy(pending) } };
       }
       const { preparedBlocks, general } = inlineMentions.size ? materialize() : { preparedBlocks: blocks, general: content.value };
-      const state = { version: 1, schema: ctx.schema, blocks: copy(preparedBlocks), refs: ctx.kind === 'points' ? ctx.readRefs() : [], baseRefs: copy(pointBaseRefs), touched, pending: copy(pending), ...forwardState(preparedBlocks) };
+      const state = { version: 1, schema: ctx.schema, blocks: copy(preparedBlocks), refs: ctx.kind === 'points' ? ctx.readRefs() : [], baseRefs: copy(pointBaseRefs), touched, pending: copy(pending), ...forwardState(preparedBlocks, false) };
       return { state, general };
     }
     function compatible(state) {
+      const future = state?.futureMeetings;
+      if (future !== undefined && (!ctx.future || state.futureSchema !== ctx.future.schema ||
+          !Array.isArray(future) || !future.every(draft => Number.isInteger(draft?.id) && draft.id < 0 &&
+          ['string', 'number'].includes(typeof draft.instance) && typeof draft.date === 'string' &&
+          typeof draft.label === 'string' && typeof draft.title === 'string'))) return false;
+      const validDestination = id => Number.isInteger(id) && (id > 0 || future?.some(draft => draft.id === id));
       return !!state && state.version === 1 && state.schema === ctx.schema && Array.isArray(state.blocks) &&
         (state.inlineMentions === undefined || Array.isArray(state.inlineMentions) && state.inlineMentions.every(entry =>
           Array.isArray(entry) && typeof entry[0] === 'string' && entry[1] &&
-          (entry[1].ref ? validRefs([entry[1].ref]) : Number.isInteger(entry[1].destination) && entry[1].destination > 0 &&
+          (entry[1].ref ? validRefs([entry[1].ref]) : validDestination(entry[1].destination) &&
             !!ctx.forwardSchema && state.forwardSchema === ctx.forwardSchema))) &&
         new Set(state.blocks.map(b => b?.uid)).size === state.blocks.length &&
         state.blocks.every(b => b && typeof b.uid === 'string' && (b.id === null || Number.isInteger(b.id) && b.id > 0) &&
           ['title', 'content', 'decision'].every(f => typeof b[f] === 'string') && validRefs(b.refs) &&
-          (b.forwards === undefined || Array.isArray(b.forwards) && b.forwards.every(id => Number.isInteger(id) && id > 0) &&
+          (b.forwards === undefined || Array.isArray(b.forwards) && b.forwards.every(validDestination) &&
             (!b.forwards.length || !!ctx.forwardSchema && state.forwardSchema === ctx.forwardSchema)) &&
           (b.id === null || b.base && typeof b.base === 'object' && !Array.isArray(b.base) && validRefs(b.baseRefs))) && validRefs(state.refs);
     }
@@ -506,6 +652,9 @@ window.MeetingMentions = (() => {
         restore(state) {
           if (!compatible(state)) throw Error('Brouillon structuré incompatible avec ce mapping.');
           inlineMentions.clear();
+          futureDrafts.clear();
+          for (const draft of state.futureMeetings || []) futureDrafts.set(draft.id, copy(draft));
+          nextFutureId = Math.min(0, ...futureDrafts.keys()) - 1;
           for (const [text, link] of state.inlineMentions || []) inlineMentions.set(text, copy(link));
           if (state.partial) {
             const stored = new Map(state.blocks.map(b => [b.uid, b]));
@@ -514,7 +663,7 @@ window.MeetingMentions = (() => {
           } else blocks = copy(state.blocks);
           touched = !!state.touched || state.blocks.some(blockChanged); pending = copy(state.pending || null); pointBaseRefs = copy(state.baseRefs || []);
           if (ctx.kind === 'points') ctx.writeRefs(state.refs);
-          renderBlocks(); renderPointChips(); closeMenu(); proposal = null; proposalBox.hidden = true;
+          renderBlocks(); renderPointChips(); renderForwardSummary(); closeMenu(); proposal = null; proposalBox.hidden = true;
         },
         preview(state) {
           if (!state || !Array.isArray(state.blocks)) return '';

@@ -48,3 +48,17 @@ body.phone-mode .meeting-mentions input, body.phone-mode .meeting-mentions texta
 .meeting-point-reading { margin: 0 0 18px 32px; padding-left: 10px; border-left: 2px solid #bfd2cb; }
 .meeting-point-reading h4 { margin: 8px 0 5px; font-size: 13px; }
 .meeting-point-reading p { font-size: 12px; overflow-wrap: anywhere; }
+
+.mention-future { display: grid; gap: 6px; padding: 4px; }
+.mention-future label { display: grid; gap: 4px; }
+.mention-future input, .mention-future select { font-size: 16px; max-width: 100%; }
+.mention-forward-summary {
+  background: #f0f5ff;
+  border: 1px solid #becce4;
+  border-radius: 6px;
+  margin: 8px 0;
+  padding: 9px;
+  overflow-wrap: anywhere;
+}
+.mention-forward-summary p { margin: 4px 0; font-size: 12px; }
+.mention-forward-summary > div { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; margin-top: 6px; }

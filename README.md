@@ -341,6 +341,10 @@ En mode **Édition**, ouvrir un point enregistré ou sa réunion et cliquer sur 
 
 Dans l’éditeur d’une réunion, tapez aussi **`#` suivi de quelques lettres** pour chercher une réunion existante par titre, instance, date ou code. La réunion choisie reste dans le texte sous forme `#[Réunion]`. Dans les notes générales, les mentions `@` et `#` du même paragraphe s’appliquent au même point. Dans les échanges d’un bloc, le renvoi concerne ce point. Cliquer sur une mention pour la remplacer ou la retirer. La réunion d’origine et les points reportés sont enregistrés en une seule opération au bouton **Enregistrer**.
 
+Le menu **`#` → Instance à venir…** permet aussi de choisir une instance mappée, de reprendre une séance à venir ou un brouillon existant, ou de préparer une séance avec une date facultative. Une séance préparée reste dans le brouillon de la prise de notes et peut servir de destination à plusieurs paragraphes.
+
+Le récapitulatif **Renvois à enregistrer** affiche les destinations et indique **Sans rattachement direct** pour un point sans `@`. **Ajouter un rattachement** permet de le préciser depuis ce récapitulatif. À l’enregistrement, les nouvelles séances et leurs points à traiter sont écrits ensemble. Avec les restrictions du suivi, le propriétaire enregistre le renvoi et les participants de la séance destinataire peuvent accéder au point et à ses actions.
+
 La réunion destinataire et le suivi affichent le point reporté. Ouvrir le point donne accès à sa réunion d’origine, à ses échanges, à ses décisions et à ses actions. Un même point reste une seule ligne et peut être lié à plusieurs réunions. Pour retirer un renvoi, enlever le point du champ **Points reportés** de la réunion destinataire et enregistrer. Le renvoi manuel peut servir de base à la reprise automatique par instance.
 
 ## Participants aux réunions

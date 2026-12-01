@@ -3324,7 +3324,7 @@
     if (["projects", "streams", "tasks", "notes"].includes(k)) {
       const related = ordered("points").filter(point => linkedTo(k, r, "points", point));
       if (related.length) {
-        const cards = related.map(point => {
+        const pointCard = point => {
           const card = branch(tree("points", point), "right-points");
           if (k !== "notes") return card;
           const origin = targets("points", point, "NoteOrigine")[0];
@@ -3337,8 +3337,15 @@
           return `<div ${owned ? "data-owned-point" : ""}>${card}<div class="meeting-point-reading">
             ${provenance}${pointForwardButton(point)}${texts.join("")}${associations.join("")}
           </div></div>`;
-        });
-        html += `<section ${k === "notes" ? "data-meeting-points" : ""}><h3>Points de discussion</h3>${cards.join("")}</section>`;
+        };
+        if (k === "notes") {
+          const owned = related.filter(point => has("points", point, "NoteOrigine", r));
+          const reported = related.filter(point => !owned.includes(point));
+          html += `<section data-meeting-points>
+            ${owned.length ? '<h3 data-owned-point>Points de discussion</h3>' + owned.map(pointCard).join("") : ""}
+            ${reported.length ? '<h3>Points à traiter</h3>' + reported.map(pointCard).join("") : ""}
+          </section>`;
+        } else html += '<section><h3>Points de discussion</h3>' + related.map(pointCard).join("") + '</section>';
       }
     }
     if (k === "notes")
@@ -3667,6 +3674,51 @@
       ? JSON.stringify([cfg("notes").tableRef, cfg("notes").table, column.id, column.colId, column.type])
       : null;
   }
+  function futureMeetingSchema() {
+    const instance = col("notes", "Instance");
+    const title = col("notes", "Titre");
+    if (!meetingForwardSchema() || !instance || instance.isFormula ||
+        !/^(?:Ref(?:List)?:.+|Choice|Text)$/.test(instance.type) ||
+        !title || (!title.isFormula && title.type !== "Text")) return null;
+    return JSON.stringify(["Instance", "Date", "Etat", "Titre", "Code"].map(field => {
+      const m = col("notes", field);
+      return [m?.id, m?.colId, m?.type, !!m?.isFormula, m?.widgetOptions];
+    }));
+  }
+  function futureMeetingOptions(meetings, rowsById) {
+    const schema = futureMeetingSchema();
+    if (!schema) return null;
+    const instance = col("notes", "Instance");
+    const reference = /^Ref/.test(instance.type);
+    let options = [];
+    if (reference) {
+      options = tableRows(instance.type.split(":")[1])
+        .map(row => [row.id, refText(instance, row.id, null)]);
+    } else if (instance.type === "Choice") {
+      try { options = (JSON.parse(instance.widgetOptions || "{}").choices || []).map(value => [value, value]); }
+      catch {}
+    } else {
+      options = (data.notes || []).map(row => val("notes", row, "Instance"))
+        .filter(value => typeof value === "string" && value.trim()).map(value => [value, value]);
+    }
+    const now = new Date();
+    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+      .map((value, index) => String(value).padStart(index ? 2 : 4, "0")).join("-");
+    const date = col("notes", "Date");
+    return {
+      schema, today, canSetDate: !!date && !date.isFormula && /^(Text|Date.*)$/.test(date.type),
+      instances: [...new Map(options)].sort((a,b) => a[1].localeCompare(b[1], "fr", {numeric:true})).map(([value,label]) => ({value,label})),
+      sessions(value) {
+        return meetings.filter(meeting => {
+          const note = rowsById.get(meeting.id);
+          const status = norm(val("notes", note, "Etat"));
+          return values(val("notes", note, "Instance")).includes(value) &&
+            !["annulee", "tenue", "terminee", "archivee"].includes(status) &&
+            (meeting.date ? meeting.date >= today : !status || status === "brouillon");
+        }).sort((a,b) => (a.date || "9999").localeCompare(b.date || "9999"));
+      },
+    };
+  }
   function actionMentionTextColumn(row) {
     const comment = col("actions", "Commentaire");
     if (!comment || comment.isFormula) return null;
@@ -3759,6 +3811,7 @@
     ]));
     const composer = MeetingMentions.create({ kind: k, form, content, enabled: true, schema: meetingMentionSchema(k), candidates, blocks,
       forwardSchema, meetings,
+      future: forwardSchema ? futureMeetingOptions(meetings, forwardMeetings) : null,
       linkHint: k === "actions" ? actionMentionMappingHint : undefined,
       canForward: (id, block) => !block?.id || !alreadyForwarded.get(id)?.has(block.id),
       writable, hasField: field => !!col("points", field), label: ref => byRef.get(ref.kind + ":" + ref.id)?.path,
@@ -4654,7 +4707,8 @@
     const contentColumn = cfg(kind).fields?.[kind === "actions" ? "Commentaire" : "Contenu"];
     if (["notes", "actions"].includes(kind) && contentColumn && Object.hasOwn(fields, contentColumn))
       fields = { ...fields, [contentColumn]: general };
-    if (state.schema !== meetingMentionSchema(kind) || state.forwardSchema && state.forwardSchema !== meetingForwardSchema())
+    if (state.schema !== meetingMentionSchema(kind) || state.forwardSchema && state.forwardSchema !== meetingForwardSchema() ||
+        state.futureSchema && state.futureSchema !== futureMeetingSchema())
       throw Error("Le mapping des rattachements a changé. Le brouillon est conservé : copiez les textes avant de rouvrir.");
     const fresh = Object.fromEntries(await Promise.all(["notes", "points", "projects", "streams", "tasks", "actions"].map(async k => [
       k, cfg(k).table ? rows(await grist.docApi.fetchTable(mappedTableId(k))) : [],
@@ -4684,8 +4738,12 @@
       plan = null;
     }
     if (!plan) {
+      const instance = state.futureMeetings?.length && col("notes", "Instance");
+      const instances = instance && /^Ref/.test(instance.type)
+        ? new Set(rows(await grist.docApi.fetchTable(instance.type.split(":")[1])).map(row => row.id))
+        : null;
       plan = { ...MeetingPointPlan.make({ kind, record, fields, state, fresh, cfg, col, inactive,
-        actionRefFields: actionDirectFields }),
+        actionRefFields: actionDirectFields, instances }),
         kind, recordId: record?.id ?? null, schema: state.schema, scope: noteDraftScope, signature };
       meetingComposer.setPending(plan);
     }

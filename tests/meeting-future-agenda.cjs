@@ -1,0 +1,115 @@
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+const { make, setup } = require("./mentions-fixture.cjs");
+
+(async () => {
+  const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--no-sandbox"] });
+  try {
+    for (const width of [1440, 768, 390]) {
+      const fixture = make(true);
+      fixture.instanceTable = "Instances";
+      fixture.tables.push({ id: 7, tableId: "Instances" });
+      fixture.data.instances = [{ id: 10, Nom: "Codir" }];
+      fixture.meta.push(
+        { id: 2100, parentId: 4, table: "Notes", colId: "PointsReportes", type: "RefList:Points", isFormula: false },
+        { id: 2500, parentId: 7, table: "Instances", colId: "Nom", type: "Text", isFormula: false },
+      );
+      Object.assign(fixture.meta.find(col => col.table === "Notes" && col.colId === "Instance"), {
+        type: "Ref:Instances", visibleCol: 2500,
+      });
+      fixture.data.notes[1].Instance = 10;
+      fixture.data.notes[1].Date = "2099-12-01";
+      fixture.data.notes[1].Etat = "Prévue";
+      const ctx = await browser.newContext({
+        viewport: { width, height: 900 }, screen: { width, height: 900 },
+        hasTouch: width < 1000, isMobile: width === 390,
+      });
+      await ctx.addInitScript(setup, fixture);
+      await ctx.route("https://docs.getgrist.com/**", route => route.fulfill({ body: "" }));
+      const page = await ctx.newPage(), errors = [];
+      page.setDefaultTimeout(10000);
+      page.on("pageerror", error => errors.push(error.message));
+      await page.goto(process.env.TEST_ORIGIN || "http://127.0.0.1:8766/");
+      async function edit() {
+        await page.locator("#list > *").first().waitFor({ state: "attached" });
+        if (await page.locator("#phoneBack").isVisible()) await page.locator("#phoneBack").click();
+        if (width === 390) {
+          await page.locator("#phoneNav summary").tap();
+          await page.locator("#phoneNav [data-view=notes]").tap();
+        } else await page.locator("nav [data-view=notes]").click();
+        await page.locator('#list [data-kind=notes][data-id="1"]').click();
+        await page.locator("#editionButton").click();
+        await page.locator("#detail [data-edit]").click();
+      }
+      await edit();
+      const notes = page.locator("#editForm [name=Contenu]");
+      const destinations = page.getByRole("listbox", { name: "Réunions destinataires" });
+      const chooser = page.getByRole("dialog", { name: "Instance à venir" });
+      await notes.fill("Préparer le calendrier #Codir");
+      await destinations.getByRole("option", { name: "Instance à venir…", exact: true }).click();
+      assert.equal(await chooser.getByLabel("Instance", { exact: true }).inputValue(), "0");
+      assert.equal(await chooser.getByRole("button", { name: /01\/12\/2099.*Autre réunion/ }).isVisible(), true);
+      if (width === 768) {
+        await chooser.getByRole("button", { name: /01\/12\/2099.*Autre réunion/ }).click();
+        assert.match(await notes.inputValue(), /#\[Autre réunion\]/);
+        await notes.fill("Préparer le calendrier #Codir");
+        await destinations.getByRole("option", { name: "Instance à venir…", exact: true }).click();
+      }
+      const date = width === 768 ? "2099-12-02" : "";
+      const pendingLabel = date ? "Codir — 02/12/2099" : "Codir — à planifier";
+      await chooser.getByRole("button", { name: "Préparer une nouvelle séance…" }).click();
+      if (date) await chooser.locator('input[type=date]').fill(date);
+      await chooser.getByRole("button", { name: "Préparer la séance", exact: true }).click();
+      assert.ok((await notes.inputValue()).includes("#[" + pendingLabel + "]"));
+      assert.equal(await notes.evaluate(el => document.activeElement === el), true);
+      const recap = page.locator(".mention-forward-summary");
+      assert.ok((await recap.innerText()).includes("Sans rattachement direct · Reporté vers " + pendingLabel));
+      assert.match(await recap.innerText(), /participants de la séance destinataire auront accès/);
+      await recap.getByRole("button", { name: "Ajouter un rattachement" }).click();
+      await page.getByRole("option", { name: /Projets — Auto-évaluation/ }).click();
+      assert.doesNotMatch(await recap.innerText(), /Sans rattachement direct/);
+      await notes.fill(await notes.inputValue() + "\n\nValider les invitations #Codir");
+      await destinations.getByRole("option", { name: pendingLabel, exact: true }).click();
+      assert.match(await recap.innerText(), /Valider les invitations · Sans rattachement direct/);
+      assert.equal(await page.evaluate(() => writes.length), 0);
+      if (width === 1440) {
+        await page.reload();
+        await edit();
+        await page.getByRole("button", { name: "Reprendre le brouillon", exact: true }).click();
+        assert.equal((await notes.inputValue()).match(/#\[Codir — à planifier\]/g).length, 2);
+        await page.evaluate(() => { window.savedInstances = testDb.data.instances; testDb.data.instances = []; });
+        await page.locator("#save").click();
+        await page.locator("#editError").getByText(/instance choisie n’est plus disponible/).waitFor();
+        assert.equal(await page.evaluate(() => writes.length), 0);
+        await page.evaluate(() => { testDb.data.instances = savedInstances; window.loseAck = true; });
+      }
+      await page.locator("#save").click();
+      if (width === 1440) {
+        await page.locator("#editError").getByText(/Réponse réseau perdue/).waitFor();
+        await page.locator("#save").click();
+      }
+      await page.locator("#editForm").waitFor({ state: "hidden" });
+      const model = await page.evaluate(() => ({ data: testDb.data, batches }));
+      assert.equal(model.batches.length, 1);
+      assert.equal(model.data.notes.length, 3);
+      assert.equal(model.data.notes[2].Instance, 10);
+      assert.equal(model.data.notes[2].Etat, date ? "Prévue" : "Brouillon");
+      if (date) {
+        const dateType = fixture.meta.find(col => col.table === "Notes" && col.colId === "Date").type;
+        assert.equal(model.data.notes[2].Date, dateType.startsWith("Date") ? Date.parse(date) / 1000 : date);
+      }
+      assert.deepEqual(model.data.notes[2].PointsReportes, ["L", 2, 3]);
+      assert.deepEqual(model.data.points[1].Projets, ["L", 1]);
+      assert.deepEqual(model.data.points[2].Projets, ["L"]);
+      assert.equal(model.data.points[2].NoteOrigine, 1);
+      if (width === 390) await page.locator("#phoneBack").click();
+      await page.locator('#list [data-kind=notes][data-id="3"]').click();
+      const agenda = page.locator("#detail [data-meeting-points]");
+      await agenda.getByRole("heading", { name: "Points à traiter" }).waitFor();
+      assert.equal(await agenda.getByText("Valider les invitations", { exact: true }).first().isVisible(), true);
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+    console.log("PASS future agenda: existing session offered, local draft, shared agenda, optional links, single transaction and retry on PC/tablet/mobile");
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });
