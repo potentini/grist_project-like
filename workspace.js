@@ -2358,7 +2358,7 @@
       ? "Édition activée"
       : "Édition désactivée";
     document
-      .querySelectorAll("[data-view], #mappingButton, #refresh, #editionButton")
+      .querySelectorAll("[data-view], #personalViewButton, #mappingButton, #refresh, #editionButton")
       .forEach((b) => (b.disabled = moving));
     document
       .querySelectorAll(
@@ -2377,7 +2377,166 @@
               ))),
       );
   }
+  let personalActive = false, personalTab = "due", personalMember = "", personalDocumentId = "";
+  const personalPanel = $("personalView");
+  function personalStorageKey() {
+    return personalDocumentId && JSON.stringify(["personalMember", personalDocumentId, cfg("team").tableRef || cfg("team").table]);
+  }
+  function showPersonal(active) {
+    personalActive = active;
+    document.body.classList.toggle("personal-view", active);
+    personalPanel.hidden = !active;
+    const button = $("personalViewButton");
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+  function renderPersonal() {
+    const people = cfg("team").table ? tableRows(cfg("team").table) : [];
+    const storageKey = personalStorageKey();
+    let saved = "";
+    try { if (storageKey) saved = sessionStorage.getItem(storageKey) || ""; } catch {}
+    const member = people.find(row => String(row.id) === (storageKey ? saved : personalMember));
+    const choices = people.map(row => [row.id, teamChoice(row)]).sort((a, b) => a[1].localeCompare(b[1], "fr"));
+    const identity = choices.length ? `<label>Collaborateur<select id="personalMember"><option value="">Choisir mon nom</option>${choices.map(([id, name]) =>
+      `<option value="${id}"${id === member?.id ? " selected" : ""}>${esc(name)}</option>`).join("")}</select></label>` : "";
+    const tabs = [["due", "Échéances"], ["projects", "Projets"], ["notes", "Réunions et points"], ["actions", "Actions"]];
+    const heading = `<header class="personal-heading"><h1>Me concernant</h1>${identity}</header>`;
+    if (!member) {
+      personalPanel.innerHTML = `<div class="personal-content">${heading}<p>${choices.length ? "Choisissez votre nom pour afficher votre périmètre." : "Mappez une table Équipe contenant les collaborateurs pour utiliser cette vue."}</p></div>`;
+      return;
+    }
+    const visible = (kind, row) => !inactive(kind, row) && nativeMatch(kind, row);
+    const groups = window.workspacePersonal.collect({
+      data, visible, targets, actionAssociations,
+      owns: (kind, row) => isTeamReference(col(kind, "Responsable")) &&
+        values(val(kind, row, "Responsable")).some(id => Number(id) === member.id),
+    });
+    const meetingPoints = new Map(), covered = new Set();
+    if (personalTab === "notes") {
+      const points = new Map(groups.points.map(entry => [entry.row.id, entry]));
+      const byOrigin = new Map();
+      for (const point of groups.points) {
+        for (const note of targets("points", point.row, "NoteOrigine"))
+          addIndexedRow(byOrigin, note.id, point);
+      }
+      for (const { row } of groups.notes) {
+        const entries = [
+          ...(byOrigin.get(row.id) || []),
+          ...targets("notes", row, "PointsReportes").map(point => points.get(point.id)).filter(Boolean),
+        ].filter(point => {
+          if (covered.has(point.row.id)) return false;
+          covered.add(point.row.id);
+          return true;
+        });
+        meetingPoints.set(row.id, entries);
+      }
+    }
+    const describe = ({ kind, row }) => title(kind, row);
+    const dateFor = ({ kind, row }) => dateText(val(kind, row, kind === "notes" ? "Date" : "DateFin"));
+    const validDate = day => /^\d{4}-\d{2}-\d{2}$/.test(day);
+    const today = localToday();
+    function card(entry, { due = false, nested = "" } = {}) {
+      const { kind, row, direct, reason } = entry;
+      const owner = displayValue(kind, row, "Responsable");
+      const source = kind === "points" || kind === "actions" ? targets(kind, row, "NoteOrigine")[0] : null;
+      const context = [
+        entry.context ? "Chemin de rattachement" : direct ? "Vous êtes responsable" : owner ? "Responsable · " + owner : "",
+        reason ? "Rattaché à " + describe(reason) : "",
+        source ? "Issu de " + title("notes", source) : "",
+      ].filter(Boolean);
+      const day = dateFor(entry);
+      const late = due && day < today;
+      const date = validDate(day) ? `<time datetime="${day}"${late ? ' class="personal-late"' : ""}>${late ? "En retard · " : ""}${day.split("-").reverse().join("/")}</time>` : "";
+      const content = displayValue(kind, row, kind === "actions" ? "Commentaire" : "Contenu");
+      const links = kind === "notes" ? (meetingPoints.get(row.id) || []).map(point => card(point)).join("") : "";
+      return `<details class="personal-card" data-personal-kind="${kind}" data-personal-id="${row.id}"><summary>${date}<small>${esc(kindLabels[kind] || schemas[kind].label)}</small><strong>${esc(describe(entry))}</strong>${context.length ? `<p class="personal-context">${esc(context.join(" · "))}</p>` : ""}</summary>${content ? `<p>${esc(content)}</p>` : ""}${links}${nested}<button type="button" data-personal-open="${kind}" data-id="${row.id}">Ouvrir la fiche</button></details>`;
+    }
+    // Context rows can reveal an existing parent path without bringing in its other children.
+    function hierarchyCards() {
+      const hierarchy = window.workspacePersonal.hierarchy;
+      const tiers = hierarchy.map(kind => new Map(groups[kind].map(entry => [entry.row.id, entry])));
+      const children = new Map(), attached = new Set();
+      for (let tier = hierarchy.length - 1; tier > 0; tier--) {
+        const parentKind = hierarchy[tier - 1];
+        for (const entry of tiers[tier].values()) {
+          for (const parent of targets(entry.kind, entry.row, hierarchyParentField[entry.kind])) {
+            if (!visible(parentKind, parent)) continue;
+            if (!tiers[tier - 1].has(parent.id)) tiers[tier - 1].set(parent.id, { kind: parentKind, row: parent, context: true });
+            const key = parentKind + ":" + parent.id;
+            if (!children.has(key)) children.set(key, []);
+            children.get(key).push(entry);
+            attached.add(entry);
+          }
+        }
+      }
+      const branch = entry => card(entry, { nested: (children.get(entry.kind + ":" + entry.row.id) || []).map(branch).join("") });
+      return tiers.flatMap(tier => [...tier.values()].filter(entry => !attached.has(entry)).map(branch)).join("");
+    }
+    const empty = '<p class="empty">Aucun élément dans ce périmètre.</p>';
+    let body;
+    if (personalTab === "due") {
+      const dated = [...window.workspacePersonal.hierarchy.flatMap(kind => groups[kind]), ...groups.actions]
+        .filter(entry => validDate(dateFor(entry)) && !completed(entry.kind, entry.row) && norm(val(entry.kind, entry.row, "Statut")) !== "abandonne")
+        .sort((a, b) => dateFor(a).localeCompare(dateFor(b)));
+      body = `<div class="personal-columns">${[true, false].map(direct => {
+        const entries = dated.filter(entry => entry.direct === direct);
+        const label = direct ? "À traiter par moi" : "À suivre dans mon périmètre";
+        return `<section class="personal-group"><h2>${label} · ${entries.length}</h2>${entries.map(entry => card(entry, { due: true })).join("") || empty}</section>`;
+      }).join("")}</div>`;
+    } else if (personalTab === "projects") {
+      body = hierarchyCards();
+    } else if (personalTab === "notes") {
+      body = [...groups.notes, ...groups.points.filter(point => !covered.has(point.row.id))]
+        .map(entry => card(entry)).join("");
+    } else body = groups.actions.map(entry => card(entry)).join("");
+    personalPanel.innerHTML = `<div class="personal-content">${heading}<div class="personal-tabs" role="group" aria-label="Rubriques personnelles">${tabs.map(([id, label]) =>
+      `<button type="button" data-personal-tab="${id}" aria-pressed="${personalTab === id}">${label}</button>`).join("")}</div>${body || empty}</div>`;
+  }
+  personalPanel.addEventListener("change", event => {
+    if (event.target.id !== "personalMember") return;
+    personalMember = event.target.value;
+    try {
+      const key = personalStorageKey();
+      if (key) sessionStorage.setItem(key, personalMember);
+    } catch {}
+    renderPersonal();
+    $("personalMember")?.focus();
+  });
+  personalPanel.addEventListener("click", event => {
+    const tab = event.target.closest("[data-personal-tab]");
+    if (tab) {
+      personalTab = tab.dataset.personalTab;
+      renderPersonal();
+      personalPanel.querySelector(`[data-personal-tab="${personalTab}"]`)?.focus();
+      return;
+    }
+    const open = event.target.closest("[data-personal-open]");
+    if (!open) return;
+    const kind = open.dataset.personalOpen;
+    showPersonal(false);
+    setTrackingView(kind === "actions" ? "actions" : ["notes", "points"].includes(kind) ? "notes" : "projects");
+    filterOptions();
+    selectRecord(kind, Number(open.dataset.id), null);
+    render();
+  });
+  $("personalViewButton").addEventListener("click", () => {
+    if (moving) return;
+    if (editing) {
+      message("Enregistrez ou annulez les modifications avant de changer de vue.");
+      return;
+    }
+    showPersonal(true);
+    render();
+  });
+
   function render({ searchOnly = false } = {}) {
+    if (personalActive) {
+      document.body.dataset.currentView = "personal";
+      document.querySelectorAll("[data-view].active").forEach(button => button.classList.remove("active"));
+      renderPersonal();
+      syncEdition();
+      return;
+    }
     const query = norm($("search").value);
     if (query !== treeSearch) {
       searchFolded.clear();
@@ -5216,11 +5375,16 @@
       }catch(error){console.warn('Lecture des filtres enregistrés indisponible',error);}
       try {
         const docId = await grist.docApi.getDocName();
+        personalDocumentId = typeof docId === "string" ? docId : "";
         const host = document.referrer ? new URL(document.referrer).origin : "";
         noteDraftScope = typeof docId === "string" && docId ? JSON.stringify([host, docId]) : null;
       } catch { noteDraftScope = null; }
       readWorkspaceLocation();
       const requestedView = new URLSearchParams(location.hash.slice(1)).get("view");
+      if (requestedView === "personal") {
+        showPersonal(true);
+        history.replaceState(history.state, "", location.pathname + location.search);
+      }
       if (["projects", "notes", "actions"].includes(requestedView)) {
         if (pendingWorkspaceLocation && requestedView !== view)
           pendingWorkspaceLocation = { ...pendingWorkspaceLocation, selection: null, scroll: null, phoneDetail: false };
@@ -5343,7 +5507,9 @@
           return;
         }
         $("phoneNav").open = false;
-        if (view === b.dataset.view) {
+        const wasPersonal = personalActive;
+        showPersonal(false);
+        if (!wasPersonal && view === b.dataset.view) {
           if(!demo){await refreshNativeScope();await load();}
           return;
         }

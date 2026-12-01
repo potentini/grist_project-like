@@ -421,3 +421,9 @@ Le bouton **Suivi**, uniquement dans la barre de la liste **Notes et réunions**
 - Les compteurs portent sur les réunions et points distincts, même lorsqu’un élément lié à plusieurs projets apparaît dans plusieurs groupes. **Ouvrir la réunion / le point** utilise la navigation existante. Fermer conserve la sélection et le défilement de la liste et du détail.
 
 La popup est en lecture seule : elle ne crée ni ne modifie les notes, points ou rattachements. Elle ne met pas en œuvre la reprise automatique des sujets récurrents, qui reste dans la feuille de route. Ses styles et contrôles sont isolés dans `meeting-followup.css` et `meeting-followup.js`.
+
+## Me concernant
+
+Dans la barre de navigation, ouvrez **Me concernant** et choisissez votre nom dans l’annuaire **Équipe**. Le choix est conservé pendant la session du document, lorsque Grist identifie le document au widget. Pour identifier les responsables, mappez les colonnes **Responsable** en références vers **Équipe**. La vue ne modifie ni les données ni les droits Grist.
+
+**Échéances** distingue les éléments qui vous sont attribués de ceux à suivre dans votre périmètre, en commençant par les retards. **Projets** montre les éléments dont vous êtes responsable et leurs ramifications. Si vous êtes responsable d’une tâche isolée, ses parents apparaissent comme chemin de rattachement. **Réunions et points** montre les réunions dont vous êtes responsable ou qui sont rattachées à votre périmètre, ainsi que les points concernés. Un point pertinent issu d’une autre réunion apparaît avec sa provenance. La participation seule ne suffit pas à inclure une réunion. **Actions** montre vos actions et les actions rattachées à votre périmètre.

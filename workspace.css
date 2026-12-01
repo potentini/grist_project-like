@@ -996,13 +996,7 @@ body[data-current-view="notes"] .item[data-kind="actions"] {
 body.phone-mode {
   font-size: 13px;
 }
-body.phone-mode > header {
-  gap: 7px;
-  padding: 7px 9px;
-  flex-wrap: wrap;
-}
 body.phone-mode > header > div:first-child,
-body.phone-mode > header > nav,
 body.phone-mode #mappingButton,
 body.phone-mode #refresh,
 body.phone-mode > header > a[href="timeline.html"],
@@ -1432,4 +1426,35 @@ body.phone-mode .detail-item-actions { gap: 3px; }
 body.phone-mode .detail-navigation button {
   padding: 6px 3px;
   font-size: 12px;
+}
+
+body.phone-mode .workspace-phone-tools {
+  display: flex;
+  gap: 7px;
+  padding: 6px 9px;
+}
+body.personal-view :is(.workspace-phone-tools, #filterPanel, #phoneSearch, main) { display: none; }
+#personalView { flex: 1 1 0; min-height: 0; overflow: auto; padding: 18px 16px; }
+.personal-content { max-width: 1056px; margin: auto; }
+.personal-heading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
+.personal-heading h1 { margin: 0; }
+.personal-heading label { display: grid; gap: 4px; }
+.personal-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 16px 0; }
+.personal-tabs [aria-pressed="true"] { color: #3730a3; background: #edf1ff; border-color: #a7b3ed; }
+.personal-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.personal-group { background: #edf2f9; padding: 12px; border: 1px solid #dbe1eb; border-radius: 10px; }
+.personal-group + .personal-group { background: #edf2ef; }
+.personal-group h2 { margin: 0 0 8px; font-size: 1rem; }
+.personal-card { background: #fff; padding: 9px 12px; margin: 6px 0; border: 1px solid #dbe1eb; border-radius: 8px; overflow-wrap: anywhere; }
+.personal-card summary { cursor: pointer; }
+.personal-card summary strong { display: block; margin: 4px 0; }
+.personal-card summary small { color: #4a5b70; }
+.personal-card .personal-context { margin: 4px 0 0; color: #4a5b70; }
+.personal-card time { float: inline-end; margin-inline-start: 10px; }
+.personal-card .personal-late { color: #a23031; }
+.personal-card ul { padding-inline-start: 20px; }
+@media (max-width: 640px) {
+  #personalView { padding: 12px 8px; }
+  .personal-columns { grid-template-columns: minmax(0, 1fr); }
+  .personal-tabs button { min-height: 38px; }
 }

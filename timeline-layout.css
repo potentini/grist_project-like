@@ -115,7 +115,7 @@ html[data-project-popup] :is(#tableAddLevel1Btn,.table-actions-cell,#toggleMappi
 }
 @media (max-width: 700px) {
   .planning-panes { padding: 5px; }
-  .planning-tools, .header { padding-inline: 8px; }
+  .planning-tools { padding-inline: 8px; }
   .planning-tools .timeline-toolbar { order: 2; width: 100%; }
   .planning-display { position: static; }
   .display-options { inset: auto 8px auto auto; transform: none; }

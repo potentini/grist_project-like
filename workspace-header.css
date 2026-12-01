@@ -45,3 +45,12 @@
 @media (pointer: coarse) {
   .workspace-header > nav :is(button,a,span), .workspace-header .workspace-commands button { min-height: 38px; }
 }
+@media (max-width: 700px) {
+  .workspace-header { padding-inline: 8px; }
+  .workspace-header > nav {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .workspace-header > nav > * { flex: 0 0 auto; }
+}

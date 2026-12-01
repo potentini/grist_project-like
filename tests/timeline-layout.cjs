@@ -70,7 +70,10 @@ const fixture = require('./timeline-fixture.cjs');
         const status = table.getByRole('columnheader', { name: /Statut/ });
         const initialStatusWidth = (await status.boundingBox()).width;
         await page.setViewportSize({ width: 1660, height: 900 });
-        assert.ok((await status.boundingBox()).width > initialStatusWidth);
+        await page.waitForFunction(minimum => {
+          const header = [...document.querySelectorAll('#tableView th')].find(cell => cell.textContent.trim().startsWith('Statut'));
+          return header?.getBoundingClientRect().width > minimum;
+        }, initialStatusWidth);
         assert.equal(await titleWidth(), initialTitleWidth);
         await page.setViewportSize({ width, height: 900 });
       } else {

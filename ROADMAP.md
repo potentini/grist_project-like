@@ -129,18 +129,10 @@ Proposition de conception discutée le 23 novembre 2026, à valider avant dével
 - Le renvoi manuel associe la réunion destinataire au point via la liste de références facultative PointsReportes. Le point, sa provenance, ses échanges et ses actions sont partagés entre les séances. Chaque réunion contient au plus un lien vers le point.
 - Pour la reprise automatique, distinguer les séances prévues des séances tenues et signaler les sujets déjà planifiés. Les échanges et décisions propres à chaque séance restent à modéliser.
 
-## Utilisateur courant et filtres « Mes… »
+## Identification automatique dans « Me concernant »
 
-Statut : le mapping Équipe (Nom, Prénom, E-mail, Service) et les références Responsable sont disponibles. Les vues personnelles et la détection de l’utilisateur connecté restent à développer.
+Statut : la vue **Me concernant** est disponible. L’utilisateur choisit son nom dans **Équipe** et le widget mémorise ce choix pour la session du document.
 
-Objectif : retrouver le collaborateur correspondant à l’utilisateur connecté à Grist, puis proposer **Mes projets**, **Mes chantiers**, **Mes tâches**, **Mes actions**, **Mes notes et réunions** et **Mes prochaines échéances**.
+Il reste à vérifier si la version de Grist hébergeant le widget expose une identité de consultation utilisable. Si c’est le cas, rapprocher l’adresse du compte du champ **E-mail** mappé et ne présélectionner le collaborateur que si la correspondance est unique. Garder la sélection explicite lorsque l’identité est indisponible ou ambiguë.
 
-- Vérifier l’API disponible pour obtenir l’identité de l’utilisateur connecté (la piste `grist.getUserProfile()` évoquée dans la discussion reste à confirmer sur la version de Grist utilisée).
-- Comparer l’adresse e-mail du compte à la valeur du champ **E-mail** mappé dans **Équipe**, puis filtrer les champs Responsable par référence à cette ligne, sans se baser sur le nom affiché.
-- Prévoir les cas sans utilisateur identifié, sans correspondance ou avec plusieurs correspondances ; ne pas sélectionner arbitrairement un collaborateur.
-- Mes actions, chantiers et tâches : éléments dont le champ Responsable référence le collaborateur courant.
-- Mes notes et réunions : le champ Responsable est disponible. Décider si la participation à une réunion doit également la faire apparaître.
-- Mes prochaines échéances : éléments attribués, non terminés, classés par date ; préciser l’horizon et le traitement des dates absentes lors de la reprise.
-- Question métier ouverte : Mes projets vise-t-il seulement les projets dont le collaborateur est responsable, ou aussi ceux contenant ses tâches et actions ?
-- Préserver les filtres applicables et les comportements PC, tablette et téléphone. Ces raccourcis d’affichage ne remplacent pas les règles d’accès Grist.
-- Ne pas modifier les données existantes ni l’initialisation native du Responsable à la création.
+La vue distingue les échéances attribuées au collaborateur et celles relevant de son périmètre. La participation seule ne suffit pas à inclure une réunion. Un point ou une action pertinente peut apparaître avec sa réunion d’origine en contexte. Les règles d’accès restent définies dans Grist.
