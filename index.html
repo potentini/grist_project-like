@@ -79,6 +79,15 @@
         <button id="workspaceAccessClose" type="button">Fermer</button>
       </div>
     </dialog>
+    <dialog id="workspaceIdentity" aria-labelledby="workspaceIdentityTitle">
+      <h2 id="workspaceIdentityTitle">Identifier le compte dans Me concernant</h2>
+      <p>Grist crée une table à partir de l’annuaire Équipe et limite sa lecture à la ligne du compte connecté.</p>
+      <p id="workspaceIdentityStatus" role="status"></p>
+      <div class="actions">
+        <button id="workspaceIdentityCreate" type="button">Configurer dans Grist</button>
+        <button id="workspaceIdentityClose" type="button">Fermer</button>
+      </div>
+    </dialog>
     <div id="filterPanel">
       <div class="filters">
         <label
@@ -276,6 +285,7 @@
     <script src="workspace-install.js?v=20261201-multiple-parents"></script>
     <script src="workspace-access.js?v=20261201-todo"></script>
     <script src="personal-view.js?v=20261201-personal"></script>
-    <script src="workspace.js?v=20261201-personal"></script>
+    <script src="workspace-identity.js?v=20261201-account"></script>
+    <script src="workspace.js?v=20261201-account"></script>
   </body>
 </html>

@@ -131,8 +131,6 @@ Proposition de conception discutée le 23 novembre 2026, à valider avant dével
 
 ## Identification automatique dans « Me concernant »
 
-Statut : la vue **Me concernant** est disponible. L’utilisateur choisit son nom dans **Équipe** et le widget mémorise ce choix pour la session du document.
-
-Il reste à vérifier si la version de Grist hébergeant le widget expose une identité de consultation utilisable. Si c’est le cas, rapprocher l’adresse du compte du champ **E-mail** mappé et ne présélectionner le collaborateur que si la correspondance est unique. Garder la sélection explicite lorsque l’identité est indisponible ou ambiguë.
+Statut : la vue **Me concernant** utilise la table `Suivi_Identite` lorsque le propriétaire active la configuration depuis le mapping. Grist applique une règle de lecture par adresse du compte connecté et le widget associe la seule ligne reçue au collaborateur d’**Équipe**. Le choix manuel reste disponible si la table est absente, indisponible ou ambiguë. La validation sur chaque document s’effectue avec **Voir en tant que**.
 
 La vue distingue les échéances attribuées au collaborateur et celles relevant de son périmètre. La participation seule ne suffit pas à inclure une réunion. Un point ou une action pertinente peut apparaître avec sa réunion d’origine en contexte. Les règles d’accès restent définies dans Grist.

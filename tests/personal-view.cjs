@@ -24,6 +24,13 @@ participants.type = "RefList:Equipe";
 model.data.points.push({ ...model.data.points[0], id: 2, Titre: "Point isolé du Codir", NoteOrigine: 2 });
 model.data.actions.push({ ...model.data.actions[0], id: 99, Titre: "Action issue du Codir", Responsable: 101, NoteOrigine: 2, PointOrigine: 0, Projet: 0, Chantier: 0, Tache: 0, DateFin: "2026-12-30" });
 
+model.tables.push({ id: 8, tableId: "Suivi_Identite" });
+model.meta.push({ id: 2230, parentId: 8, table: "Suivi_Identite", colId: "Collaborateur", type: "Ref:Equipe" });
+model.identity = {
+  camille: [{ id: 1, Collaborateur: 101 }],
+  lea: [{ id: 2, Collaborateur: 102 }],
+  ambiguous: [{ id: 1, Collaborateur: 101 }, { id: 2, Collaborateur: 102 }],
+};
 (async () => {
   const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--no-sandbox"] });
   try {
@@ -60,6 +67,19 @@ model.data.actions.push({ ...model.data.actions[0], id: 99, Titre: "Action issue
       await navigation.getByText("Me concernant", { exact: true }).click();
       await page.locator("#personalMember").waitFor();
       assert.equal(await page.locator("#personalMember").inputValue(), "101");
+      if (width === 1440) {
+        for (const [account, expected] of [["camille", "101"], ["lea", "102"]]) {
+          await page.goto(new URL(`index.html?identity=${account}#view=personal`, origin).href);
+          await page.locator(`[data-personal-identity="${expected}"]`).waitFor();
+          assert.equal(await page.locator("#personalMember").count(), 0);
+          assert.deepEqual(await page.evaluate(() => writes), []);
+        }
+        for (const account of ["ambiguous", "unknown", "unavailable"]) {
+          await page.goto(new URL(`index.html?identity=${account}#view=personal`, origin).href);
+          await page.locator("#personalMember").waitFor();
+          assert.equal(await page.locator("[data-personal-identity]").count(), 0);
+        }
+      }
       assert.deepEqual(errors, []);
       await page.close();
     }

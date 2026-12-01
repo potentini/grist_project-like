@@ -2390,14 +2390,29 @@
     if (active) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
+  let automaticPersonalMember = null, identityRead = 0;
+  async function refreshPersonalIdentity() {
+    const revision = ++identityRead;
+    automaticPersonalMember = null;
+    const identity = window.workspaceIdentity;
+    if (demo || !identity.matchesSchema(meta, cfg("team").table)) return;
+    try {
+      const id = identity.identify(rows(await grist.docApi.fetchTable(identity.table)));
+      if (revision === identityRead) automaticPersonalMember = id;
+    } catch {
+      // The helper may be unavailable to a user with no matching account.
+    }
+  }
   function renderPersonal() {
     const people = cfg("team").table ? tableRows(cfg("team").table) : [];
     const storageKey = personalStorageKey();
     let saved = "";
     try { if (storageKey) saved = sessionStorage.getItem(storageKey) || ""; } catch {}
-    const member = people.find(row => String(row.id) === (storageKey ? saved : personalMember));
+    const detected = people.find(row => row.id === automaticPersonalMember);
+    const member = detected || people.find(row => String(row.id) === (storageKey ? saved : personalMember));
     const choices = people.map(row => [row.id, teamChoice(row)]).sort((a, b) => a[1].localeCompare(b[1], "fr"));
-    const identity = choices.length ? `<label>Collaborateur<select id="personalMember"><option value="">Choisir mon nom</option>${choices.map(([id, name]) =>
+    const identity = detected ? `<p data-personal-identity="${detected.id}">Compte Grist identifié · <strong>${esc(teamChoice(detected))}</strong></p>` :
+      choices.length ? `<label>Collaborateur<select id="personalMember"><option value="">Choisir mon nom</option>${choices.map(([id, name]) =>
       `<option value="${id}"${id === member?.id ? " selected" : ""}>${esc(name)}</option>`).join("")}</select></label>` : "";
     const tabs = [["due", "Échéances"], ["projects", "Projets"], ["notes", "Réunions et points"], ["actions", "Actions"]];
     const heading = `<header class="personal-heading"><h1>Me concernant</h1>${identity}</header>`;
@@ -2519,14 +2534,17 @@
     selectRecord(kind, Number(open.dataset.id), null);
     render();
   });
-  $("personalViewButton").addEventListener("click", () => {
+  $("personalViewButton").addEventListener("click", async () => {
     if (moving) return;
     if (editing) {
       message("Enregistrez ou annulez les modifications avant de changer de vue.");
       return;
     }
     showPersonal(true);
+    const refresh = refreshPersonalIdentity();
     render();
+    await refresh;
+    if (personalActive && automaticPersonalMember !== null) render();
   });
 
   function render({ searchOnly = false } = {}) {
@@ -3676,6 +3694,8 @@
       sortDescriptors.clear();
       await loadReferences();
       if (token !== request) return;
+      if (personalActive) await refreshPersonalIdentity();
+      if (token !== request) return;
       currentTrackingIndex().searchText.clear();
       const saved = nativePending ? null : pendingWorkspaceLocation;
       const scroll = saved?.scroll || paneScroll();
@@ -3793,6 +3813,9 @@
       '<h2>Tables et champs</h2>' +
       (!demo && installation && (!mappingWasSaved || installationPending)
         ? '<div class="actions"><button type="button" id="installTables">Installer les tables du suivi…</button></div>'
+        : "") +
+      (!demo && mappingWasSaved && window.workspaceIdentity
+        ? '<div class="actions"><button type="button" id="configureIdentity">Configurer l’identification dans Me concernant…</button></div>'
         : "") +
       (!demo && mappingWasSaved && window.workspaceAccess
         ? '<div class="actions"><button type="button" id="configureAccess">Préparer ou activer les droits…</button></div>'
@@ -6265,7 +6288,54 @@
   accessDialog.addEventListener("cancel", event => {
     if (checkingAccess) event.preventDefault();
   });
+  const identityDialog = $("workspaceIdentity");
+  const identityStatus = $("workspaceIdentityStatus");
+  const identityCreate = $("workspaceIdentityCreate");
+  const identityClose = $("workspaceIdentityClose");
+  identityClose.onclick = () => identityDialog.close();
+  identityDialog.addEventListener("cancel", event => {
+    if (identityClose.disabled) event.preventDefault();
+  });
+  async function identityPlan() {
+    await refreshMetadata();
+    const team = mappedTableId("team");
+    const email = col("team", "Email");
+    if (!["Text", "Any"].includes(email?.type)) throw Error("Mappez la colonne E-mail de l’équipe.");
+    const [directory, resources, rules] = await Promise.all(
+      [team, "_grist_ACLResources", "_grist_ACLRules"].map(id => grist.docApi.fetchTable(id).then(rows)),
+    );
+    return window.workspaceIdentity.plan({ team, emailColumn: email.colId, directory, tables, columns: meta, resources, rules });
+  }
+  identityCreate.onclick = async () => {
+    if (editing || moving || mappingSaving) return;
+    identityCreate.disabled = identityClose.disabled = mappingSaving = true;
+    identityStatus.textContent = "Vérification de l’annuaire et des règles Grist…";
+    let success = false;
+    try {
+      const actions = await identityPlan();
+      if (actions.length) await grist.docApi.applyUserActions(actions);
+      if ((await identityPlan()).length) throw Error("Grist n’a pas confirmé la configuration.");
+      success = true;
+      identityStatus.textContent = "Identification configurée. Vérifiez le résultat dans Me concernant, puis avec Voir en tant que.";
+      if (personalActive) {
+        await refreshPersonalIdentity();
+        render();
+      }
+    } catch (error) {
+      identityStatus.textContent = "Configuration à vérifier : " + error.message;
+    } finally {
+      identityClose.disabled = mappingSaving = false;
+      identityCreate.disabled = success;
+    }
+  };
   $("mapping").onclick = async (e) => {
+    if (e.target.id === "configureIdentity") {
+      if (editing || moving || mappingSaving) return;
+      identityCreate.disabled = false;
+      identityStatus.textContent = "";
+      identityDialog.showModal();
+      return;
+    }
     if (e.target.id === "configureDefaults") {
       if (editing || moving || mappingSaving) return;
       e.target.disabled = true;

@@ -49,6 +49,11 @@ function setup(fixture) {
     fetchTable:async table=>{
       window.reads++;
       const kind=kindForTable(table);
+      if (table === 'Suivi_Identite' && fixture.identity) {
+        const account = new URLSearchParams(location.search).get('identity');
+        if (account === 'unavailable') throw Error('Accès refusé');
+        return structuredClone(fixture.identity[account] || []);
+      }
       return structuredClone(table==='_grist_Tables'?db.tables:table==='_grist_Tables_column'?db.meta:db.data[kind]||[]);
     },
     applyUserActions:async actions=>{
