@@ -27,7 +27,8 @@ def ids(value):
       if (!name && optional) return null;
       const col = columns.find(entry => entry.table === tables[kind] && entry.colId === name);
       const types = target ? [`RefList:${tables[target]}`, ...(listOnly ? [] : [`Ref:${tables[target]}`])] : ["Text"];
-      if (!safeIdentifier(name) || !col || col.isFormula || col.formula || !types.includes(col.type))
+      if (!safeIdentifier(name) || !col || col.isFormula || !types.includes(col.type) ||
+          col.formula && !window.workspaceDefaults?.isAccountDefault(kind, key, col, tables.team, mapping.team.fields?.Email))
         throw Error(`Vérifiez le champ ${tables[kind]}.${name || key} dans le mapping et son type dans Grist.`);
       return name;
     }

@@ -377,6 +377,12 @@
     return !!cfg("team").table && /^Ref(List)?:/.test(column?.type || "") &&
       column.type.split(":")[1] === cfg("team").table;
   }
+  function meetingGuestColumn(participants = col("notes", "ParticipantsInternes")) {
+    const defaults = window.workspaceDefaults;
+    if (!defaults || !isTeamReference(participants)) return null;
+    const helper = meta.find(column => column.table === cfg("notes").table && column.colId === defaults.participants);
+    return defaults.mergesParticipants(participants, helper, cfg("team").table, cfg("team").fields?.Email) ? helper : null;
+  }
   function teamName(row) {
     return String(val("team", row, "Prenom")).trim() || String(val("team", row, "Nom")).trim();
   }
@@ -1047,7 +1053,7 @@
       ...schemas[k].fields,
       ...(cfg(k).extraFields || []).map((x) => x.id),
       ...Object.keys(cfg(k).fields || {}),
-    ])];
+    ])].filter(field => !window.workspaceDefaults || cfg(k).fields?.[field] !== window.workspaceDefaults.participants);
   }
   function cfg(k) {
     return mapping[k] || { fields: {} };
@@ -3601,6 +3607,8 @@
         : "") +
       (!demo && mappingWasSaved && window.workspaceAccess
         ? '<div class="actions"><button type="button" id="configureAccess">Préparer ou activer les droits…</button></div>'
+        : "") + (!demo && mappingWasSaved && window.workspaceDefaults
+        ? '<div class="actions"><button type="button" id="configureDefaults">Activer les valeurs par défaut du compte Grist</button></div><p id="defaultsStatus" role="status"></p>'
         : "") + '<p>La réouverture conserve tous vos choix, y compris les champs non mappés. La détection est relancée uniquement avec le bouton dédié. Un champ vide est facultatif, sauf Titre. Mappez les parents pour construire la hiérarchie. Les colonnes de formule sont lisibles et restent protégées en édition.</p><p>DateFin est une date précise pour le calendrier et les retards. Echeance est un texte libre (ex. « avant le Codir »). Vous pouvez ne mapper qu’un seul des deux.</p><div class="actions"><button id="detect">Détecter les champs manquants</button><button id="applyMapping">Enregistrer le mapping</button></div><div class="grid">' +
       Object.entries(schemas)
         .map(([k, s]) => {
@@ -3697,6 +3705,26 @@
       ? JSON.stringify([cfg("notes").tableRef, cfg("notes").table, column.id, column.colId, column.type])
       : null;
   }
+  function meetingTodoOptions() {
+    const title = col("actions", "Titre"), origin = col("actions", "NoteOrigine");
+    if (!cfg("actions").table || cfg("actions").table === cfg("notes").table ||
+        title?.type !== "Text" || title.isFormula || !origin || origin.isFormula ||
+        !["Text", "Ref:" + cfg("notes").table, "RefList:" + cfg("notes").table].includes(origin.type)) return null;
+    const owner = col("actions", "Responsable"), date = col("actions", "DateFin");
+    const fields = ["Titre", "NoteOrigine", "PointOrigine", "Responsable", "DateFin", "Commentaire", "Code"];
+    const schema = JSON.stringify([cfg("actions").tableRef, cfg("actions").table, cfg("team").table,
+      ...fields.map(field => {
+        const m = col("actions", field);
+        return [m?.id, m?.colId, m?.type, !!m?.isFormula];
+      })]);
+    return { schema,
+      owners: isTeamReference(owner) && !owner.isFormula ? tableRows(cfg("team").table)
+        .map(row => ({ id: row.id, label: teamChoice(row) })).sort((a, b) => a.label.localeCompare(b.label, "fr")) : null,
+      ownerDefault: !!window.workspaceDefaults?.isAccountDefault("actions", "Responsable", owner,
+        cfg("team").table, cfg("team").fields?.Email),
+      date: !!date && !date.isFormula && /^(Text|Date.*)$/.test(date.type),
+    };
+  }
   function futureMeetingSchema() {
     const instance = col("notes", "Instance");
     const title = col("notes", "Titre");
@@ -3786,10 +3814,12 @@
     const origin = col("points", "NoteOrigine");
     const canCreate = !!cfg("points").table && writable("Titre") && writable("Contenu") && origin && !origin.isFormula &&
       (origin.type === "Text" || /^(Ref|RefList):/.test(origin.type) && origin.type.split(":")[1] === cfg("notes").table);
+    const todo = k === "notes" ? meetingTodoOptions() : null;
     if (k === "notes" && !canCreate) {
       const help = document.createElement("p"); help.className = "mention-hint";
       help.textContent = "Pour utiliser @, mappez Points.Titre et Points.Contenu en Texte modifiable, ainsi que Points.NoteOrigine vers les réunions. Les notes générales restent utilisables.";
-      content.after(help); return null;
+      content.after(help);
+      if (!todo) return null;
     }
     const candidates = [], byRef = new Map();
     for (const kind of Object.keys(pointRefFields)) for (const row of data[kind] || []) {
@@ -3807,7 +3837,7 @@
       const raw = values(val("points", row, field)).flatMap(v => m?.type === "Text" && typeof v === "string" ? v.split(",").map(v => v.trim()) : [v]).filter(v => v !== 0 && v !== "");
       return raw.length !== targets("points", row, field).length;
     };
-    const blocks = k === "notes" && r ? ordered("points").filter(p => !inactive("points", p) && has("points", p, "NoteOrigine", r)).map(p => ({
+    const blocks = k === "notes" && canCreate && r ? ordered("points").filter(p => !inactive("points", p) && has("points", p, "NoteOrigine", r)).map(p => ({
       uid: "point:" + p.id, id: p.id, title: String(val("points", p, "Titre")), content: String(val("points", p, "Contenu")),
       decision: String(val("points", p, "Decision")), refs: refsFor(p), baseRefs: refsFor(p), base: structuredClone(p),
       lockedRefs: Object.keys(pointRefFields).filter(kind => unresolved(p, kind)),
@@ -3816,7 +3846,7 @@
       const select = form.elements.namedItem(field);
       return select ? [...select.selectedOptions].filter(o => Number(o.value) > 0).map(o => ({kind, id: Number(o.value)})) : r ? targets("points", r, field).map(row => ({kind, id: row.id})) : [];
     });
-    const forwardSchema = k === "notes" ? meetingForwardSchema() : null;
+    const forwardSchema = k === "notes" && canCreate ? meetingForwardSchema() : null;
     const forwardMeetings = new Map(forwardSchema ? (data.notes || [])
       .filter(note => note.id !== r?.id && !inactive("notes", note)).map(note => [note.id, note]) : []);
     const meetings = [...forwardMeetings.values()].map(note => {
@@ -3831,7 +3861,7 @@
       note.id, new Set(values(val("notes", note, "PointsReportes")).map(Number)),
     ]));
     const composer = MeetingMentions.create({ kind: k, form, content, enabled: true, schema: meetingMentionSchema(k), candidates, blocks,
-      forwardSchema, meetings, today: localToday,
+      forwardSchema, meetings, today: localToday, todo, pointEnabled: k !== "notes" || canCreate,
       future: forwardSchema ? futureMeetingOptions(meetings, forwardMeetings) : null,
       linkHint: k === "actions" ? actionMentionMappingHint : undefined,
       canForward: (id, block) => !block?.id || !alreadyForwarded.get(id)?.has(block.id),
@@ -4126,7 +4156,7 @@
             selected = values(v).map(Number);
           const directory = isTeamReference(m);
           input =
-            `<select name="${f}" ${type.startsWith("RefList:") ? "multiple" : ""}><option value="">— Aucun —</option>` +
+            `<select name="${f}" ${type.startsWith("RefList:") ? "multiple" : ""}><option value="">${!r && m.formula && window.workspaceDefaults?.fields.some(([kind, field]) => kind === k && field === f) ? "Valeur par défaut Grist" : "— Aucun —"}</option>` +
             rows
               .map(
                 (row) =>
@@ -4208,6 +4238,12 @@
             ? [...control.selectedOptions].map((o) => o.value)
             : control.value,
       );
+    if (!r && k === "notes" && meetingGuestColumn()) {
+      const help = document.createElement("small");
+      help.className = "muted";
+      help.textContent = "Le compte Grist connecté est ajouté aux participants internes à l’enregistrement.";
+      $("editForm").elements.namedItem("ParticipantsInternes")?.closest("label")?.append(help);
+    }
     syncHierarchy("", !r);
     searchableEditorFields(k);
     if (k === "notes" && !r) addInstanceCreator();
@@ -4729,7 +4765,7 @@
     if (["notes", "actions"].includes(kind) && contentColumn && Object.hasOwn(fields, contentColumn))
       fields = { ...fields, [contentColumn]: general };
     if (state.schema !== meetingMentionSchema(kind) || state.forwardSchema && state.forwardSchema !== meetingForwardSchema() ||
-        state.futureSchema && state.futureSchema !== futureMeetingSchema())
+        state.futureSchema && state.futureSchema !== futureMeetingSchema() || state.todoSchema && state.todoSchema !== meetingTodoOptions()?.schema)
       throw Error("Le mapping des rattachements a changé. Le brouillon est conservé : copiez les textes avant de rouvrir.");
     const fresh = Object.fromEntries(await Promise.all(["notes", "points", "projects", "streams", "tasks", "actions"].map(async k => [
       k, cfg(k).table ? rows(await grist.docApi.fetchTable(mappedTableId(k))) : [],
@@ -4763,13 +4799,15 @@
       const instances = instance && /^Ref/.test(instance.type)
         ? new Set(rows(await grist.docApi.fetchTable(instance.type.split(":")[1])).map(row => row.id))
         : null;
+      const ownerIds = state.todos?.some(todo => todo.owner)
+        ? new Set(rows(await grist.docApi.fetchTable(cfg("team").table)).map(row => row.id)) : null;
       plan = { ...MeetingPointPlan.make({ kind, record, fields, state, fresh, cfg, col, inactive,
-        actionRefFields: actionDirectFields, instances }),
+        actionRefFields: actionDirectFields, instances, ownerIds }),
         kind, recordId: record?.id ?? null, schema: state.schema, scope: noteDraftScope, signature };
       meetingComposer.setPending(plan);
     }
     if (noteDrafts.flush() !== true)
-      throw Error("L’enregistrement des points nécessite un brouillon local disponible pour sécuriser une reprise après coupure. Le stockage de ce navigateur est indisponible : copiez vos textes avant de quitter.");
+      throw Error("L’enregistrement des éléments préparés nécessite un brouillon local pour permettre la reprise après une coupure. Le stockage de ce navigateur est indisponible : copiez vos textes avant de quitter.");
     return grist.docApi.applyUserActions(plan.actions);
   }
   async function saveForwardDestination(fields) {
@@ -4822,7 +4860,7 @@
         // Sending an explicit empty value would suppress that native default.
         if (
           !r &&
-          f === "Responsable" &&
+          (f === "Responsable" || k === "notes" && f === "ParticipantsInternes") &&
           m?.formula &&
           (el.multiple
             ? ![...el.selectedOptions].some((o) => o.value)
@@ -4893,7 +4931,8 @@
           v = number;
         } else if (f === "Ordre" || /^(Numeric|Int)$/.test(m?.type || ""))
           v = v === "" ? null : Number(v);
-        fields[cfg(k).fields[f]] = v;
+        const guests = !r && k === "notes" && f === "ParticipantsInternes" ? meetingGuestColumn(m) : null;
+        fields[guests?.colId || cfg(k).fields[f]] = v;
       }
       if (
         k === "points" &&
@@ -5978,6 +6017,31 @@
     if (checkingAccess) event.preventDefault();
   });
   $("mapping").onclick = async (e) => {
+    if (e.target.id === "configureDefaults") {
+      if (editing || moving || mappingSaving) return;
+      e.target.disabled = true;
+      mappingSaving = true;
+      try {
+        await refreshMetadata();
+        const email = col("team", "Email");
+        const { changes, issues } = window.workspaceDefaults.plan(cfg("team").table,
+          ["Text", "Any"].includes(email?.type) ? email.colId : null,
+          (kind, field) => field === window.workspaceDefaults.participants
+            ? meta.find(column => column.table === cfg(kind).table && column.colId === field) : col(kind, field));
+        if (changes.length) {
+          await grist.docApi.applyUserActions(changes);
+          await refreshMetadata();
+        }
+        $("defaultsStatus").textContent = [changes.length ? "Valeurs par défaut activées pour les colonnes configurables." :
+          !issues.length ? "Les valeurs par défaut sont déjà actives." : "", ...issues].filter(Boolean).join(" ");
+      } catch (error) {
+        $("defaultsStatus").textContent = "Configuration impossible dans Grist : " + error.message;
+      } finally {
+        mappingSaving = false;
+        e.target.disabled = false;
+      }
+      return;
+    }
     if (e.target.id === "configureAccess") {
       if (editing || moving || mappingSaving) return;
       accessDialog.showModal();

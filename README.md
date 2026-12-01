@@ -347,6 +347,18 @@ Le menu `#` propose en premier **Instance à venir…**, puis les réunions dat�
 
 Le récapitulatif **Renvois à enregistrer** affiche les destinations et indique **Sans rattachement direct** pour un point sans `@`. **Ajouter un rattachement** permet de le préciser depuis ce récapitulatif. À l’enregistrement, les nouvelles séances et leurs points à traiter sont écrits ensemble. Avec les restrictions du suivi, le propriétaire enregistre le renvoi et les participants de la séance destinataire peuvent accéder au point et à ses actions.
 
+### Créer une action dans les notes avec `!todo`
+
+Tapez par exemple « Relancer le prestataire !todo », puis choisissez **Créer une action**. Le paragraphe fournit le titre et reste dans les notes. Cliquez sur `![Action]` ou utilisez **Créer une action depuis le paragraphe** pour ouvrir les options du brouillon, modifier le titre et, selon le mapping, choisir le responsable et la date de fin. Un paragraphe peut préparer une action. À l’enregistrement, l’action rejoint **À faire** avec un lien vers la réunion et vers le point si le texte fait partie d’un point ou si le même paragraphe utilise `@` ou `#`. Le brouillon local conserve les mentions et les choix jusqu’à l’enregistrement.
+
+Mappez **Actions.Titre** et **Actions.NoteOrigine** pour disposer du raccourci. **Actions.PointOrigine** est requis pour conserver le point d’origine, **Actions.Commentaire** reçoit le texte du paragraphe lorsqu’il est modifiable et **Actions.DateFin** active le champ Échéance.
+
+### Valeurs par défaut du compte Grist
+
+L’installation des tables du suivi configure Grist pour utiliser le compte auteur de la création. Dans un document existant, enregistrez le mapping de la table **Équipe** et de sa colonne **E-mail** ainsi que les références **Actions → Responsable** et **Réunions → Participants internes** vers Équipe. Puis cliquez sur **Mapping → Activer les valeurs par défaut du compte Grist** avec un compte habilité à modifier les colonnes. Le bouton conserve les formules existantes et signale les colonnes à vérifier.
+
+À l’enregistrement, Grist affecte la personne connectée comme responsable de la nouvelle action si le champ est laissé sur la valeur par défaut. Dans une liste de participants internes, Grist l’ajoute aux invités sélectionnés, y compris pour une réunion préparée depuis `#`. Une référence simple peut contenir un seul participant, et un choix explicite la remplit. Le rapprochement nécessite une seule ligne d’Équipe correspondant à l’adresse du compte Grist. Les modifications ultérieures conservent les choix enregistrés.
+
 La réunion destinataire et le suivi affichent le point reporté. Ouvrir le point donne accès à sa réunion d’origine, à ses échanges, à ses décisions et à ses actions. Un même point reste une seule ligne et peut être lié à plusieurs réunions. Pour retirer un renvoi, enlever le point du champ **Points reportés** de la réunion destinataire et enregistrer. Le renvoi manuel peut servir de base à la reprise automatique par instance.
 
 ## Participants aux réunions

@@ -54,23 +54,39 @@ function setup(fixture) {
     applyUserActions:async actions=>{
       if(window.rejectWrite)throw Error('Accès refusé');
       if(window.beforeApply){const fn=window.beforeApply;window.beforeApply=null;fn(actions)}
-      const next=structuredClone(db.data),retValues=[];
+      const next=structuredClone(db.data),columns=structuredClone(db.meta),retValues=[];
       for(const [op,table,id,fields]of actions){
         const rows=next[kindForTable(table)];
         if(!rows)throw Error('Table introuvable');
+        if(fixture.loggedInEmail&&op==='AddColumn'){
+          columns.push({...fields,id:Math.max(...columns.map(c=>c.id))+1,parentId:db.tables.find(t=>t.tableId===table).id,table,colId:id});
+          retValues.push(null);continue;
+        }
+        if(fixture.loggedInEmail&&op==='ModifyColumn'){
+          Object.assign(columns.find(c=>c.table===table&&c.colId===id),fields);
+          retValues.push(null);continue;
+        }
         for(const column of Object.keys(fields)){
-          const m=db.meta.find(c=>c.table===table&&c.colId===column);
+          const m=columns.find(c=>c.table===table&&c.colId===column);
           if(!m||m.isFormula)throw Error('Colonne absente ou calculée : '+column);
         }
         if(op==='AddRecord'){
           const newId=id??Math.max(0,...rows.map(r=>r.id))+1;
           if(rows.some(r=>r.id===newId))throw Error('Collision d’identifiant');
-          rows.push({id:newId,...fields});retValues.push(newId);
+          const record={id:newId,...fields};
+          if(fixture.loggedInEmail)for(const m of columns.filter(c=>c.table===table&&c.formula?.includes('user.Email.strip().casefold()'))){
+            if(Object.hasOwn(record,m.colId))continue;
+            const matches=next.team.filter(person=>person.Courriel.trim().toLowerCase()===fixture.loggedInEmail.toLowerCase());
+            const guests=record.gristHelper_SuiviParticipants?.slice(1)||[];
+            const owner=matches.length===1?[matches[0].id]:[];
+            record[m.colId]=m.type.startsWith('RefList:')?['L',...new Set([...guests,...owner])]:owner[0]||0;
+          }
+          rows.push(record);retValues.push(newId);
         }else if(op==='UpdateRecord'){
           const row=rows.find(r=>r.id===id);if(!row)throw Error('Ligne disparue');Object.assign(row,fields);retValues.push(null);
         }else throw Error('Action non prise en charge');
       }
-      db.data=next;window.batches.push(structuredClone(actions));window.writes.push(...structuredClone(actions));window.persistDb();
+      db.data=next;db.meta=columns;window.batches.push(structuredClone(actions));window.writes.push(...structuredClone(actions));window.persistDb();
       if(window.loseAck){window.loseAck=false;throw Error('Réponse réseau perdue après validation')}
       return {retValues};
     },

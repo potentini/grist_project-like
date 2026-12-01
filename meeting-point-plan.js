@@ -90,6 +90,7 @@ window.MeetingPointPlan = (() => {
     const usedCodes = new Set((fresh.points || []).map(row => String(row[cfg('points').fields?.Code])));
     let order = Math.max(0, ...(fresh.points || []).map(row => Number(row[cfg('points').fields?.Ordre]) || 0));
     const forwardsByMeeting = new Map();
+    const pointsByUid = new Map();
     for (const block of state.blocks) {
       const delta = {}, base = block.base || {};
       const id = block.id ?? pointId++;
@@ -151,6 +152,47 @@ window.MeetingPointPlan = (() => {
         const om = col('points', 'Ordre');
         if (om && !om.isFormula && ['Int', 'Numeric'].includes(om.type)) delta[om.colId] = ++order;
         actions.push(['AddRecord', table('points'), id, delta]);
+      }
+      pointsByUid.set(block.uid, existing || { id, ...delta });
+    }
+    if (state.todos?.length) {
+      if (['notes', 'points'].some(kind => cfg(kind).table === table('actions')))
+        throw Error('Actions, Réunions et Points doivent utiliser des tables distinctes.');
+      const title = requireColumn('actions', 'Titre', ['Text']);
+      const origin = requireColumn('actions', 'NoteOrigine');
+      const comment = col('actions', 'Commentaire'), codeColumn = col('actions', 'Code');
+      const codes = new Set((fresh.actions || []).map(row => String(row[codeColumn?.colId])));
+      let actionId = nextId('actions'), codeNumber = 1;
+      for (const todo of state.todos) {
+        const label = todo.title.trim() || todo.body.trim().split('\n')[0].slice(0, 120);
+        if (!label) throw Error('Donnez un titre à l’action ou complétez le paragraphe avant d’enregistrer.');
+        const delta = { [title.colId]: label, [origin.colId]: encode('actions', 'NoteOrigine', 'notes', [meeting], false) };
+        if (todo.pointUid) {
+          const point = pointsByUid.get(todo.pointUid);
+          if (!point) throw Error('Le point d’origine de l’action est introuvable.');
+          const pointColumn = requireColumn('actions', 'PointOrigine');
+          delta[pointColumn.colId] = encode('actions', 'PointOrigine', 'points', [point], false);
+        }
+        if (comment && !comment.isFormula && ['Text', 'Any'].includes(comment.type)) delta[comment.colId] = todo.body;
+        if (todo.owner) {
+          const team = table('team');
+          const owner = requireColumn('actions', 'Responsable', ['Ref:' + team, 'RefList:' + team]);
+          if (!ctx.ownerIds?.has(todo.owner)) throw Error('Le responsable choisi n’est plus disponible dans Équipe.');
+          delta[owner.colId] = owner.type.startsWith('RefList:') ? ['L', todo.owner] : todo.owner;
+        }
+        if (todo.date) {
+          const timestamp = Date.parse(todo.date + 'T00:00:00Z');
+          if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== todo.date)
+            throw Error('Choisissez une date d’échéance valide.');
+          const date = requireColumn('actions', 'DateFin', ['Text', /^Date/]);
+          delta[date.colId] = date.type.startsWith('Date') ? timestamp / 1000 : todo.date;
+        }
+        if (codeColumn && !codeColumn.isFormula && codeColumn.type === 'Text') {
+          let value;
+          do { value = 'A' + String(codeNumber++).padStart(3, '0'); } while (codes.has(value));
+          delta[codeColumn.colId] = value;
+        }
+        actions.push(['AddRecord', table('actions'), actionId++, delta]);
       }
     }
     if (forwardsByMeeting.size) {

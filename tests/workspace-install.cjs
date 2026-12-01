@@ -48,6 +48,7 @@ function gristFixture({ existing, failure }) {
               }
               return { id, table_id: table };
             }
+            case "AddColumn":
             case "AddVisibleColumn":
               db.columns.push({ ...options, id: Math.max(...db.columns.map(c => c.id)) + 1, parentId: parent.id, colId: col });
               break;
@@ -144,6 +145,9 @@ function gristFixture({ existing, failure }) {
         assert.equal(column("notes", "Instance").type, "Ref:Instances");
         assert.equal(column("notes", "Titre").isFormula, true);
         assert.equal(column("actions", "Responsable").visibleCol, column("team", "Prenom").id);
+        assert.match(column("actions", "Responsable").formula, /user\.Email/);
+        assert.match(column("notes", "ParticipantsInternes").formula, /\$gristHelper_SuiviParticipants/);
+        assert.equal(columns.find(c => c.colId === "gristHelper_SuiviParticipants").type, "RefList:Collaborateurs");
         assert.equal(opts.directMapping.levels[2].parentCol, "Projet");
         assert.equal(columns.some(c => c.colId.startsWith("gristHelper_WorkspaceSetup")), false);
         await page.reload();

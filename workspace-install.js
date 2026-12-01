@@ -86,6 +86,16 @@ window.workspaceInstallation = (schemas, links) => {
     if (!title.isFormula) writes.push(["ModifyColumn", tables.notes.tableId, "Titre", {
       isFormula: true, formula: definitions.notes.columns.find(column => column.id === "Titre").formula,
     }]);
+    if (window.workspaceDefaults) {
+      const team = tables.team.tableId;
+      const defaults = window.workspaceDefaults.plan(team, "Email", (kind, field) => {
+        const m = getColumn(kind, field);
+        if (!m) return null;
+        const reference = definitions[kind].columns.find(column => column.id === field)?.reference;
+        return { ...m, table: tables[kind].tableId, type: reference ? reference + ":" + team : m.type };
+      });
+      writes.push(...defaults.changes);
+    }
     for (const kind of Object.keys(definitions)) {
       const marker = pending.marker + "_" + kind;
       if (getColumn(kind, marker)) writes.push(["RemoveColumn", tables[kind].tableId, marker]);

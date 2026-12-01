@@ -7,6 +7,7 @@ window.MeetingMentions = (() => {
   function create(ctx) {
     const { form, content } = ctx;
     if (!content || content.tagName !== 'TEXTAREA' || !ctx.enabled) return null;
+    const pointEnabled = ctx.pointEnabled !== false;
     const initialBlocks = copy(ctx.blocks || []);
     const initialByUid = new Map(initialBlocks.map(b => [b.uid, b]));
     const blockChanged = b => {
@@ -24,7 +25,7 @@ window.MeetingMentions = (() => {
     const hint = document.createElement('p');
     hint.className = 'mention-hint';
     hint.textContent = ctx.kind === 'notes'
-      ? 'Tapez @ pour rattacher un paragraphe à un projet, un chantier ou une tâche. Cliquez sur une mention pour la modifier. À l’enregistrement, chaque paragraphe marqué devient un point. Une ligne vide sépare les paragraphes.'
+      ? pointEnabled ? 'Tapez @ pour rattacher un paragraphe à un projet, un chantier ou une tâche. Les paragraphes rattachés deviennent des points à l’enregistrement. Une ligne vide sépare les paragraphes.' : ''
       : ctx.kind === 'actions' ? 'Tapez @ puis quelques lettres pour rattacher l’action à un projet, un chantier ou une tâche. La mention reste modifiable au clic jusqu’à Enregistrer.'
       : 'Tapez @ dans les échanges pour ajouter un rattachement à ce point, sans créer de nouveau point.';
     if (ctx.kind === 'actions') {
@@ -34,12 +35,33 @@ window.MeetingMentions = (() => {
     if (ctx.forwardSchema) hint.textContent += ctx.future?.instances.length
       ? ' Tapez # pour reporter un point ou préparer une séance à venir.'
       : ' Tapez # pour reporter un point vers une réunion existante.';
+    if (ctx.kind === 'notes') hint.textContent += ctx.todo
+      ? ' Tapez !todo pour préparer une action. Cliquez sur une mention pour la modifier.'
+      : ' Pour utiliser !todo, mappez les champs Actions.Titre et Actions.NoteOrigine.';
     const notice = document.createElement('p');
     notice.className = 'mention-message'; notice.setAttribute('role', 'status');
     const toolbar = document.createElement('div'); toolbar.className = 'actions';
     const command = document.createElement('button'); command.type = 'button';
     command.textContent = ctx.kind === 'notes' ? 'Transformer le paragraphe en point' : '@ Ajouter un rattachement';
-    toolbar.append(command);
+    if (pointEnabled) toolbar.append(command);
+    if (ctx.todo) {
+      const todoButton = document.createElement('button'); todoButton.type = 'button'; todoButton.textContent = 'Créer une action depuis le paragraphe';
+      todoButton.onclick = () => {
+        if (locked) return;
+        const p = paragraph(content), link = mentionsIn(p.value.slice(p.start, p.end)).find(mention => mention.todo);
+        content.focus();
+        if (link) {
+          content.setSelectionRange(p.start + link.start, p.start + link.start);
+          showMenu(content, null, true);
+        } else {
+          const text = p.value.slice(p.start, p.end);
+          content.setRangeText((text && !/\s$/.test(text) ? ' ' : '') + '!todo', p.end, p.end, 'end');
+          content.dispatchEvent(new Event('input', { bubbles: true }));
+          showMenu(content, null);
+        }
+      };
+      toolbar.append(todoButton);
+    }
     const proposalBox = document.createElement('div'); proposalBox.hidden = true;
     proposalBox.className = 'mention-proposal';
     const cards = document.createElement('div'); cards.className = 'mention-blocks';
@@ -98,13 +120,16 @@ window.MeetingMentions = (() => {
       return { value, caret, start, end };
     }
     function token(text) {
+      const todo = ctx.todo && text.match(/(?:^|[\s().:,;])(!)(todo)$/i);
+      if (todo) return todo;
+      if (!pointEnabled) return null;
       return text.match(ctx.forwardSchema ? /(?:^|[\s().:,;])([@#])([^@#\n]{0,80})$/ : /(?:^|[\s().:,;])(@)([^@\n]{0,80})$/);
     }
     const searchWords = query => norm(query).split(/\s+/).filter(Boolean);
     const matchesQuery = (candidate, words) => words.every(word => candidate.search.includes(word));
     function mentionsIn(text) {
       if (!inlineMentions.size) return [];
-      return [...text.matchAll(/[@#]\[[^\]\n]+\]/g)].flatMap(match => {
+      return [...text.matchAll(/[@#!]\[[^\]\n]+\]/g)].flatMap(match => {
         const mention = inlineMentions.get(match[0]);
         return mention ? [{ ...mention, text: match[0], start: match.index, end: match.index + match[0].length }] : [];
       });
@@ -140,11 +165,12 @@ window.MeetingMentions = (() => {
       const at = current ? current.start : p.caret - query.length - 1;
       trigger = { textarea, block, ...p, at, caret: current ? current.end : p.caret, marker, current };
       const forwarding = marker === '#';
+      const todo = marker === '!';
       const today = forwarding ? ctx.today() : '';
       const source = forwarding
         ? [...meetingIndex, ...[...futureDrafts.values()].map(item => ({ ...item, search: norm(item.label + ' ' + item.date) }))]
           .filter(item => /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.date >= today)
-        : indexed;
+        : todo ? [] : indexed;
       const whole = block || ctx.kind === "actions";
       const scopeStart = whole ? 0 : p.start;
       const scopeEnd = whole ? p.value.length : p.end;
@@ -161,13 +187,17 @@ window.MeetingMentions = (() => {
           disabled: !allowed || full, path: candidate.path,
           reason: full ? 'Référence simple : retirez le rattachement actuel avant d’en choisir un autre.' : !allowed ? ctx.linkHint?.(candidate.kind) : '' };
       });
-      if (current) options.unshift({ remove: true, label: 'Retirer cette mention' }, { search: true, label: 'Rechercher un autre choix…' });
+      if (todo) {
+        const existing = mentionsIn(p.value.slice(p.start, p.end)).some(mention => mention.todo);
+        if (current || !existing) options.push({ todo: true, label: current ? 'Modifier l’action' : 'Créer une action' });
+        if (current) options.push({ remove: true, label: 'Retirer cette mention' });
+      } else if (current) options.unshift({ remove: true, label: 'Retirer cette mention' }, { search: true, label: 'Rechercher un autre choix…' });
       else if (!forwarding && ctx.kind !== 'actions') options.push({ ref: null, label: ctx.kind === 'notes' && !block
         ? 'Créer un point sans rattachement' : 'Ne pas ajouter de rattachement' });
       if (forwarding && ctx.future?.instances.length)
         options.unshift({ future: true, label: 'Instance à venir…' });
       menu.setAttribute('role', 'listbox');
-      menu.setAttribute('aria-label', forwarding ? 'Réunions destinataires' : 'Rattachements proposés');
+      menu.setAttribute('aria-label', todo ? 'Action depuis les notes' : forwarding ? 'Réunions destinataires' : 'Rattachements proposés');
       active = options.findIndex(o => !o.disabled);
       menu.replaceChildren();
       options.forEach((option, index) => {
@@ -187,7 +217,8 @@ window.MeetingMentions = (() => {
       const count = document.createElement('p'); count.className = 'mention-hint';
       count.textContent = matches.length > 12 ? `${matches.length} résultats — précisez la recherche.`
         : matches.length ? `${matches.length} résultat(s)` : options.some(option => option.future) ? 'Aucune séance trouvée.' : 'Aucun élément trouvé.';
-      menu.append(count);
+      if (!todo) menu.append(count);
+      else if (!options.length) { count.textContent = 'Ce paragraphe contient déjà une action à enregistrer.'; menu.append(count); }
       menu.hidden = false;
       textarea.setAttribute('aria-controls', menu.id); textarea.setAttribute('aria-expanded', 'true');
       if (active >= 0) textarea.setAttribute('aria-activedescendant', menu.id + '-' + active);
@@ -288,11 +319,57 @@ window.MeetingMentions = (() => {
       draw();
       select.focus();
     }
+    function editTodo(t) {
+      const todo = t.current.todo;
+      const panel = document.createElement('div'); panel.className = 'mention-future';
+      const field = (label, control) => {
+        const wrapper = document.createElement('label'); wrapper.textContent = label;
+        wrapper.append(control); panel.append(wrapper);
+      };
+      const title = document.createElement('input'); title.type = 'text'; title.value = todo.title;
+      field('Titre de l’action', title);
+      const owner = document.createElement('select');
+      if (ctx.todo.owners) {
+        owner.add(new Option(ctx.todo.ownerDefault ? 'Moi (compte Grist)' : 'Valeur par défaut Grist', ''));
+        for (const person of ctx.todo.owners) owner.add(new Option(person.label, person.id));
+        if (todo.owner && !ctx.todo.owners.some(person => person.id === todo.owner)) owner.add(new Option('Responsable indisponible', todo.owner));
+        owner.value = todo.owner || '';
+        field('Responsable', owner);
+      }
+      const date = document.createElement('input'); date.type = 'date'; date.value = todo.date;
+      if (ctx.todo.date) field('Échéance', date);
+      const apply = document.createElement('button'); apply.type = 'button'; apply.textContent = 'Appliquer au brouillon';
+      const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Annuler';
+      const close = () => { closeMenu(); t.textarea.focus(); };
+      cancel.onclick = close;
+      apply.onclick = () => {
+        const link = inlineMentions.get(t.current.text);
+        Object.assign(link.todo, { title: title.value.trim(), owner: Number(owner.value) || null, date: date.value });
+        touched = true; notify(); close();
+      };
+      panel.onkeydown = event => {
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
+        if (event.key === 'Enter' && event.target instanceof HTMLInputElement) { event.preventDefault(); apply.click(); }
+      };
+      panel.append(apply, cancel);
+      menu.replaceChildren(panel); menu.setAttribute('role', 'dialog'); menu.setAttribute('aria-label', 'Modifier l’action');
+      t.textarea.removeAttribute('aria-activedescendant');
+      positionMenu(); title.focus();
+    }
     function choose(index) {
       const option = options[index];
       if (locked || !trigger || !option || option.disabled) return;
       let t = trigger;
       if (option.future) { futureChooser(t); return; }
+      if (option.todo) {
+        const p = paragraph(t.textarea);
+        if (p.value !== t.value || !t.current && p.caret !== t.caret) { showMenu(t.textarea, t.block, !!t.current); return; }
+        if (t.current) { editTodo(t); return; }
+        const firstLine = extract(t.value.slice(t.start, t.at) + t.value.slice(t.caret, t.end)).text.trim().split('\n')[0];
+        const todo = { id: crypto.randomUUID(), title: firstLine.slice(0, 120), owner: null, date: '' };
+        replaceMention(t, mentionText('!', 'Action', { todo }) + (!/^[\s.,;:!?)]/.test(t.value.slice(t.caret)) ? ' ' : ''));
+        return;
+      }
       const { ref, destination, candidate } = option;
       if (t.current && t.textarea.value !== t.value) { showMenu(t.textarea, t.block, true); return; }
       if (option.remove || option.search) {
@@ -535,8 +612,15 @@ window.MeetingMentions = (() => {
       return { ...block, refs, ...(forwards.length ? { forwards } : {}) };
     }
     function materialize() {
+      const todos = new Map();
+      const addTodos = (parsed, pointUid = null) => {
+        for (const { todo } of parsed.mentions) if (todo && !todos.has(todo.id))
+          todos.set(todo.id, { ...todo, body: parsed.text.trim(), pointUid });
+      };
       const preparedBlocks = blocks.map(block => {
         const parsed = extract(block.content);
+        if (parsed.mentions.some(mention => mention.todo))
+          for (const part of block.content.split(/\n[ \t]*\n(?:[ \t]*\n)*/)) addTodos(extract(part), block.uid);
         return parsed.mentions.length ? applyMentions({ ...block, content: parsed.text.trim() }, parsed.mentions) : block;
       });
       const parts = content.value.split(/(\n[ \t]*\n(?:[ \t]*\n)*)/);
@@ -545,14 +629,18 @@ window.MeetingMentions = (() => {
         const parsed = extract(parts[i]);
         if (!parsed.mentions.length) { remaining.push({ i, value: parts[i] }); continue; }
         const text = parsed.text.trim();
-        preparedBlocks.push(applyMentions({
-          uid: 'inline:' + i, id: null, title: text.split('\n')[0].slice(0, 120) || 'Nouveau point',
+        const point = parsed.mentions.some(mention => mention.ref || mention.destination);
+        const uid = 'inline:' + i;
+        addTodos(parsed, point ? uid : null);
+        if (!point || parsed.mentions.some(mention => mention.todo)) remaining.push({ i, value: parsed.text });
+        if (point) preparedBlocks.push(applyMentions({
+          uid, id: null, title: text.split('\n')[0].slice(0, 120) || 'Nouveau point',
           content: text, decision: '', refs: [], base: null, lockedRefs: [],
         }, parsed.mentions));
       }
       // Keep the original divider between paragraphs retained in the general notes.
       const general = remaining.map((part, index) => (index ? parts[part.i - 1] : '') + part.value).join('');
-      return { preparedBlocks, general };
+      return { preparedBlocks, general, todos: [...todos.values()] };
     }
     function renderForwardSummary() {
       if (!ctx.forwardSchema) return;
@@ -605,8 +693,9 @@ window.MeetingMentions = (() => {
         const { refs } = applyMentions({ refs: [] }, mentions);
         return { general: text, state: { version: 1, schema: ctx.schema, refs, pending: copy(pending) } };
       }
-      const { preparedBlocks, general } = inlineMentions.size ? materialize() : { preparedBlocks: blocks, general: content.value };
-      const state = { version: 1, schema: ctx.schema, blocks: copy(preparedBlocks), refs: ctx.kind === 'points' ? ctx.readRefs() : [], baseRefs: copy(pointBaseRefs), touched, pending: copy(pending), ...forwardState(preparedBlocks, false) };
+      const { preparedBlocks, general, todos } = inlineMentions.size ? materialize() : { preparedBlocks: blocks, general: content.value };
+      const state = { version: 1, schema: ctx.schema, blocks: copy(preparedBlocks), refs: ctx.kind === 'points' ? ctx.readRefs() : [], baseRefs: copy(pointBaseRefs), touched, pending: copy(pending), ...forwardState(preparedBlocks, false),
+        ...(todos?.length ? { todoSchema: ctx.todo.schema, todos } : {}) };
       return { state, general };
     }
     function compatible(state) {
@@ -616,10 +705,12 @@ window.MeetingMentions = (() => {
           ['string', 'number'].includes(typeof draft.instance) && typeof draft.date === 'string' &&
           typeof draft.label === 'string' && typeof draft.title === 'string'))) return false;
       const validDestination = id => Number.isInteger(id) && (id > 0 || future?.some(draft => draft.id === id));
+      const validTodo = todo => !!ctx.todo && state.todoSchema === ctx.todo.schema && typeof todo.id === 'string' &&
+        typeof todo.title === 'string' && typeof todo.date === 'string' && (todo.owner === null || Number.isInteger(todo.owner) && todo.owner > 0);
       return !!state && state.version === 1 && state.schema === ctx.schema && Array.isArray(state.blocks) &&
         (state.inlineMentions === undefined || Array.isArray(state.inlineMentions) && state.inlineMentions.every(entry =>
           Array.isArray(entry) && typeof entry[0] === 'string' && entry[1] &&
-          (entry[1].ref ? validRefs([entry[1].ref]) : validDestination(entry[1].destination) &&
+          (entry[1].todo ? validTodo(entry[1].todo) : entry[1].ref ? validRefs([entry[1].ref]) : validDestination(entry[1].destination) &&
             !!ctx.forwardSchema && state.forwardSchema === ctx.forwardSchema))) &&
         new Set(state.blocks.map(b => b?.uid)).size === state.blocks.length &&
         state.blocks.every(b => b && typeof b.uid === 'string' && (b.id === null || Number.isInteger(b.id) && b.id > 0) &&
@@ -651,6 +742,7 @@ window.MeetingMentions = (() => {
         capture: () => changed() || pending ? { version: 1, schema: ctx.schema, partial: true,
           blocks: copy(blocks.filter(blockChanged)), refs: ctx.kind === 'points' ? ctx.readRefs() : [],
           baseRefs: copy(pointBaseRefs), touched, pending: copy(pending), ...forwardState(),
+          ...([...inlineMentions.values()].some(mention => mention.todo) ? { todoSchema: ctx.todo.schema } : {}),
           ...(inlineMentions.size ? { inlineMentions: copy([...inlineMentions]) } : {}) } : null,
         compatible,
         restore(state) {
