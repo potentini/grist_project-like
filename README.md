@@ -245,7 +245,7 @@ Les timelines générale et projet utilisent le **Statut** comme critère de cou
 
 La barre du haut présente les mêmes vues et commandes dans le suivi et la timeline. Dans la table et la liste de la timeline, un retrait léger et les repères **N1**, **N2** et **N3** indiquent le niveau. Les actions affichées dans la timeline d’un projet portent le repère **N4**. Le nom défini dans le mapping est visible au survol du repère.
 
-Pour régler la largeur de la colonne de titre, faites glisser la poignée au bord droit de son en-tête ou sélectionnez-la au clavier et utilisez les flèches gauche et droite. Le widget mémorise la largeur choisie.
+Pour régler la largeur de la colonne de titre, faites glisser la poignée au bord droit de son en-tête ou sélectionnez-la au clavier et utilisez les flèches gauche et droite. Le widget mémorise la largeur choisie. Les autres colonnes occupent la place disponible et gardent la largeur nécessaire à leur en-tête et à leur contenu. Si le tableau dépasse la largeur du volet, faites-le défiler horizontalement.
 
 Le bouton **Ouvrir la timeline du projet**, près d’**Éléments dépendants**, ouvre une fenêtre avec la table et la timeline du projet complet. Depuis un chantier ou une tâche, le projet parent, ses chantiers, ses tâches et ses actions sont affichés. Une action rattachée directement à un projet ou à un chantier apparaît sous ce parent. Les autres projets sont exclus. Les dates manquantes restent visibles dans la table.
 

@@ -2973,8 +2973,8 @@
   function renderTableHeaderCell(col) {
     const handle = planningLayout && col.field === "name"
       ? `<span class="table-title-resize" role="separator" tabindex="0" aria-label="Largeur de la colonne titre" aria-orientation="vertical" aria-valuemin="${TABLE_TITLE_WIDTH.min}" aria-valuemax="${TABLE_TITLE_WIDTH.max}" aria-valuenow="${tableTitleWidth}" title="Redimensionner la colonne titre"></span>` : "";
-    const width = planningLayout ? "" : ` style="width:${col.width}"`;
-    return `<th${width}><div class="table-header-cell"><span>${escapeHtml(col.label)}</span>${renderTableHeaderFilter(col)}</div>${handle}</th>`;
+    const sizing = planningLayout ? (handle ? ' class="table-title-cell"' : "") : ` style="width:${col.width}"`;
+    return `<th${sizing}><div class="table-header-cell"><span>${escapeHtml(col.label)}</span>${renderTableHeaderFilter(col)}</div>${handle}</th>`;
   }
 
   function visibleTableFieldDefs() {
@@ -3062,7 +3062,8 @@
     tableColumnFilters = sanitizeTableColumnFilters(tableColumnFilters);
     const tableFields = visibleTableFieldDefs();
     const showActions = !planningLayout || !projectPopup;
-    const header = tableFields.map(renderTableHeaderCell).join("") + (showActions ? '<th style="width:180px">Actions</th>' : '');
+    const actionsHeader = planningLayout ? "<th>Actions</th>" : '<th style="width:180px">Actions</th>';
+    const header = tableFields.map(renderTableHeaderCell).join("") + (showActions ? actionsHeader : "");
     const body = rows.map((node) => {
       const color = getColorForNode(node);
       const pad = planningLayout ? 6 + (node.level - 1) * 6 : 10 + (node.level - 1) * 24;
@@ -3073,7 +3074,7 @@
       const cells = tableFields.map((col, index) => {
         if (col.field === "name") {
           const nameCell = `<div class="table-name-cell" style="padding-left:${pad}px">${toggle}${tier}<span class="level-pill" style="background:${escapeHtml(color)}"></span>${buildTableInput(node, "name")}</div>`;
-          return `<td>${nameCell}</td>`;
+          return `<td${planningLayout ? ' class="table-title-cell"' : ""}>${nameCell}</td>`;
         }
         if (index === 0) {
           const labelCell = `<div class="table-name-cell" style="padding-left:${pad}px">${toggle}${tier}<span class="level-pill" style="background:${escapeHtml(color)}"></span>${buildTableInput(node, col.field)}</div>`;
@@ -3088,15 +3089,10 @@
       const deleteAction = `<button type="button" class="btn btn-small row-delete-btn" data-delete-node="${escapeHtml(node.id)}" ${canDeleteNode(node) ? "" : "disabled"}>Supprimer</button>`;
       return `<tr class="level-${node.level}${isNodeSelected(node.id) ? " selected" : ""}" data-node-id="${escapeHtml(node.id)}">${cells.join("")}${showActions ? `<td class="table-actions-cell">${addAction}${deleteAction}</td>` : ""}</tr>`;
     }).join("");
-    let columns = "", width = "";
     if (planningLayout) {
-      const widths = tableFields.map(col => col.field === "name" ? "var(--table-title-width)" : col.width);
-      if (showActions) widths.push("180px");
-      columns = `<colgroup>${widths.map(value => `<col style="width:${value}">`).join("")}</colgroup>`;
-      width = ` style="width:calc(${widths.join(" + ")})"`;
       hierarchyTableWrapEl.style.setProperty("--table-title-width", `${tableTitleWidth}px`);
     }
-    hierarchyTableWrapEl.innerHTML = `<table class="hierarchy-table"${width}>${columns}<thead><tr>${header}</tr></thead><tbody>${body}</tbody></table>`;
+    hierarchyTableWrapEl.innerHTML = `<table class="hierarchy-table"><thead><tr>${header}</tr></thead><tbody>${body}</tbody></table>`;
     if (restoreResizeFocus) hierarchyTableWrapEl.querySelector(".table-title-resize")?.focus({ preventScroll: true });
   }
 

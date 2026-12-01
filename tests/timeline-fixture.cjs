@@ -1,4 +1,4 @@
-module.exports = ({ shared = false, renamedLevels = false } = {}) => {
+module.exports = ({ shared = false, renamedLevels = false, adaptiveColumns = false } = {}) => {
   const tables = [
     { id: 1, tableId: "Projets" },
     { id: 2, tableId: "Chantiers" },
@@ -121,6 +121,12 @@ module.exports = ({ shared = false, renamedLevels = false } = {}) => {
       },
     ]),
   );
+  if (adaptiveColumns) {
+    db.Projets[0].Statut = "En attente de validation par le comité de pilotage et les partenaires du projet";
+    meta.push({ id: ++next, parentId: 1, table: "Projets", colId: "Statut", label: "Statut", type: "Text" });
+    levels[1].statusCol = "Statut";
+    levels[1].extraFields = [{ id: "portfolioOrder", label: "Position dans le portefeuille de projets", colId: "Ordre" }];
+  }
   window.timelineMeta = meta;
   window.db = db;
   window.writes = [];

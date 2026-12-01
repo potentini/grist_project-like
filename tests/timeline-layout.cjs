@@ -13,7 +13,7 @@ const fixture = require('./timeline-fixture.cjs');
       page.setDefaultTimeout(10000);
       page.on('pageerror', error => errors.push(error.message));
       await page.route('https://docs.getgrist.com/**', route => route.fulfill({ body: '' }));
-      await page.addInitScript(fixture, { shared: true, renamedLevels: true });
+      await page.addInitScript(fixture, { shared: true, renamedLevels: true, adaptiveColumns: true });
       await page.goto(new URL('timeline.html', origin).href);
       const table = page.locator('#tableView'), timeline = page.locator('#ganttContainer');
       await table.locator('.hierarchy-table').waitFor();
@@ -58,6 +58,35 @@ const fixture = require('./timeline-fixture.cjs');
       const handle = table.getByRole('separator', { name: 'Largeur de la colonne titre' });
       const titleWidth = () => table.locator('th').first().evaluate(element => element.getBoundingClientRect().width);
       const initialTitleWidth = await titleWidth();
+      assert.equal(initialTitleWidth, 240);
+      const wrapper = table.locator('#hierarchyTableWrap');
+      const tableFit = () => wrapper.evaluate(element => ({
+        available: element.clientWidth,
+        table: element.querySelector('table').getBoundingClientRect().width,
+      }));
+      const room = await tableFit();
+      if (width === 1440) {
+        assert.ok(Math.abs(room.table - room.available) < 1);
+        const status = table.getByRole('columnheader', { name: /Statut/ });
+        const initialStatusWidth = (await status.boundingBox()).width;
+        await page.setViewportSize({ width: 1660, height: 900 });
+        assert.ok((await status.boundingBox()).width > initialStatusWidth);
+        assert.equal(await titleWidth(), initialTitleWidth);
+        await page.setViewportSize({ width, height: 900 });
+      } else {
+        assert.ok(room.table > room.available);
+      }
+
+      const fullCell = table.getByText('En attente de validation par le comité de pilotage et les partenaires du projet', { exact: true })
+        .and(table.locator('td .table-cell-readonly'));
+      assert.ok(await fullCell.evaluate(element => element.scrollWidth <= element.clientWidth));
+      await page.locator('.planning-display summary').click();
+      await page.locator('#tableFieldSelectBtn').click();
+      await page.getByText('Position dans le portefeuille de projets (N1)', { exact: true }).click();
+      await page.locator('.planning-display summary').click();
+      const extraHeader = table.locator('th .table-header-cell > span').filter({ hasText: 'Position dans le portefeuille de projets' });
+      assert.ok(await extraHeader.evaluate(element => element.scrollWidth <= element.clientWidth));
+
       const { x, y, width: handleWidth, height: handleHeight } = await handle.boundingBox();
       const start = { x: x + handleWidth / 2, y: y + handleHeight / 2 };
       if (touch) {
@@ -84,6 +113,11 @@ const fixture = require('./timeline-fixture.cjs');
       await page.locator('#toggleDateEditBtn').click();
       assert.equal(await page.locator('#toggleDateEditBtn').getAttribute('aria-pressed'), 'true');
       assert.equal(await table.locator('[data-field=progress]').first().isEnabled(), true);
+      const statusEditor = table.locator('tr[data-node-id="L1:src:Projets:1"] [data-field="status"]');
+      const editorWidth = (await statusEditor.boundingBox()).width;
+      await statusEditor.fill('En attente de validation par le comité de pilotage et les partenaires du projet avant le lancement officiel et la réunion de coordination de la semaine prochaine');
+      assert.ok((await statusEditor.boundingBox()).width > editorWidth);
+      await statusEditor.press('Escape');
       await page.locator('button[data-planning-mode=timeline]').click();
       assert.equal(await table.isVisible(), false);
       assert.equal(await timeline.isVisible(), true);
@@ -132,6 +166,6 @@ const fixture = require('./timeline-fixture.cjs');
       assert.deepEqual(errors, []);
       await page.close();
     }
-    console.log('PASS planning modes, aligned rows, shared selection, compact levels, persistent title resize, labels, uniform bars, milestones and touch editing');
+    console.log('PASS planning modes, aligned rows, compact levels, adaptive column widths, persistent title resize, labels, milestones and touch editing');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

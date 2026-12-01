@@ -62,10 +62,19 @@ html[data-project-popup] :is(#tableAddLevel1Btn,.table-actions-cell,#toggleMappi
 .gantt-body .grid-row.planning-tier-2 { border-block-start: 1px solid #d5e5ee; }
 .task-row.level-4 { border-left: 4px solid #8d5928; }
 .hierarchy-table td:first-child { border-inline-start: 3px solid var(--tier); }
-.planning-panes .hierarchy-table { table-layout: fixed; min-width: 0; }
+.planning-panes .hierarchy-table { min-width: 0; white-space: nowrap; }
+.planning-panes .hierarchy-table:has(th.table-title-cell:only-child) { width: var(--table-title-width); }
+.planning-panes .table-title-cell {
+  width: var(--table-title-width);
+  min-width: var(--table-title-width);
+  max-width: var(--table-title-width);
+}
 .planning-panes .table-name-cell { min-width: 0; }
 .planning-panes .table-expander { flex: 0 0 16px; }
-.planning-panes .hierarchy-table :is(.table-cell-readonly,.table-cell-editor) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.planning-panes .table-title-cell :is(.table-cell-readonly,.table-cell-editor) { overflow: hidden; text-overflow: ellipsis; }
+.planning-panes td:not(.table-title-cell) .table-cell-editor { field-sizing: content; width: auto; }
+.planning-panes td:not(.table-title-cell) > .table-cell-editor { min-width: 100%; }
+.planning-panes td:not(.table-title-cell) .table-name-cell > .table-cell-editor { flex: 1 0 auto; }
 .table-level-label {
   min-width: 20px;
   flex: 0 0 auto;
