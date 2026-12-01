@@ -14,7 +14,7 @@
         <label>Suivi par<select id="meetingFollowupMode"><option value="instance">Instance</option><option value="project">Projet</option></select></label>
         <label class="followup-target"><span id="meetingFollowupTargetLabel">Instance</span><select id="meetingFollowupTarget"></select></label>
         <label class="followup-search">Rechercher<input id="meetingFollowupSearch" type="search" placeholder="Dans les échanges…" /></label>
-        <label>Ordre<select id="meetingFollowupOrder"><option value="desc">Plus récent d’abord</option><option value="asc">Plus ancien d’abord</option></select></label>
+        <label>Activité<select id="meetingFollowupOrder"><option value="desc">Plus récente d’abord</option><option value="asc">Plus ancienne d’abord</option></select></label>
         <label class="followup-archived"><input id="meetingFollowupArchived" type="checkbox" /> Inclure les archivés</label>
       </div>
       <p id="meetingFollowupStatus" class="followup-status" role="status" aria-live="polite"></p>
@@ -107,14 +107,24 @@
     function sourceButton(kind,id,label) {
       return `<button type="button" class="followup-source" data-followup-kind="${kind}" data-followup-id="${id}">${esc(label)}</button>`;
     }
+    function compareActivity(a,b) {
+      if(a===b)return 0;
+      if(a===-Infinity)return 1;
+      if(b===-Infinity)return -1;
+      return order.value==='asc'?a-b:b-a;
+    }
     function compareMeetings(a,b) {
-      const x=dateInfo(a.note).time,y=dateInfo(b.note).time;
+      if(!a.note || !b.note)return Number(!a.note)-Number(!b.note);
+      const recent=compareActivity(a.activity,b.activity);
+      if(recent)return recent;
+      const x=a.when.time,y=b.when.time;
       if(x===null && y!==null)return 1;
       if(y===null && x!==null)return -1;
       if(x!==y)return order.value==='asc'?x-y:y-x;
-      return (a.note?.id??0)-(b.note?.id??0);
+      return order.value==='asc'?a.note.id-b.note.id:b.note.id-a.note.id;
     }
     function render() {
+      const meetingActivity=ctx.activityFor('notes'), pointActivity=ctx.activityFor('points');
       let selected=entries().filter(entry=> mode.value==='instance'
         ? entry.note && (target.value==='none' ? !instances(entry.note).length : instances(entry.note).some(i=>i.key===target.value))
         : entry.projects.some(project=>String(project.id)===target.value));
@@ -131,7 +141,8 @@
       const meetings=new Map();
       for(const entry of selected) {
         const noteKey=entry.note?.id??0;
-        if(!meetings.has(noteKey))meetings.set(noteKey,{note:entry.note,groups:new Map(),entries:[]});
+        if(!meetings.has(noteKey))meetings.set(noteKey,{note:entry.note,when:dateInfo(entry.note),activity:meetingActivity(entry.note),groups:new Map(),entries:[]});
+        if(entry.kind==='points')entry.activity=pointActivity(entry.row);
         const meeting=meetings.get(noteKey);
         meeting.entries.push(entry);
         const keys=mode.value==='instance' ? entry.projects.length?entry.projects.map(p=>[String(p.id),ctx.title('projects',p)]):[['none','Sans projet / Notes générales']] : [['project',null]];
@@ -141,14 +152,17 @@
         }
       }
       body.innerHTML=[...meetings.values()].sort(compareMeetings).map(meeting=>{
-          const note=meeting.note, when=dateInfo(note);
+          const note=meeting.note, when=meeting.when, activity=ctx.activityLabel(meeting.activity);
           const meetingMeta=note?metadata('notes',note,['Code','Instance','Type','ParticipantsInternes','ParticipantsExternes','Etat']):'Réunion d’origine non renseignée ou introuvable';
           const groups=[...meeting.groups.values()].sort((a,b)=>a.label===null?0:a.label.localeCompare(b.label,'fr',{numeric:true})).map(group=>{
-          const cards=group.entries.sort((a,b)=>(a.kind==='notes'?-1:b.kind==='notes'?1:Number(ctx.value('points',a.row,'Ordre')||a.row.id)-Number(ctx.value('points',b.row,'Ordre')||b.row.id))).map(entry=>{
+          const cards=group.entries.sort((a,b)=>a.kind!==b.kind?Number(a.kind==='points')-Number(b.kind==='points'):
+            compareActivity(a.activity,b.activity)||(order.value==='asc'?a.row.id-b.row.id:b.row.id-a.row.id)).map(entry=>{
             const heading=entry.kind==='notes'?'Notes de réunion':ctx.title('points',entry.row);
             const links=metadata(entry.kind,entry.row,entry.kind==='notes'?['Chantiers','Taches']:['Projets','Chantiers','Taches']);
+            const pointUpdate=ctx.activityLabel(entry.activity);
             return `<article class="followup-entry" data-followup-entry="${entry.kind}:${entry.row.id}">
               <div class="followup-entry-heading"><h5>${esc(heading)}</h5>${entry.kind==='points'?sourceButton('points',entry.row.id,'Ouvrir le point'):''}</div>
+              ${pointUpdate?`<p class="followup-meta">Dernière activité ${esc(pointUpdate)}</p>`:''}
               ${links?`<p class="followup-meta">${esc(links)}</p>`:''}
               ${entry.reported?'<p class="followup-meta">Point reporté</p>':''}
               ${entry.inherited&&entry.projects.length?'<p class="followup-meta">Projet associé via la réunion</p>':''}
@@ -162,6 +176,7 @@
           return `<section class="followup-meeting" data-followup-meeting="${note?.id??0}">
             <div class="followup-meeting-heading"><h4>${esc(when.label)} — ${esc(note?ctx.title('notes',note):'Réunion non retrouvée')}</h4>${note?sourceButton('notes',note.id,'Ouvrir la réunion'):''}</div>
             <p class="followup-meta">${esc(meetingMeta)}</p>
+            ${activity?`<p class="followup-meta">Dernière activité ${esc(activity)}</p>`:''}
             ${note&&ctx.archived('notes',note)?'<p class="followup-meta">Réunion archivée</p>':''}
             ${mode.value==='project'&&note&&!meeting.entries.some(e=>e.kind==='notes')?'<p class="followup-meta">Réunion associée via ses points de discussion</p>':''}${groups}</section>`;
         }).join('') || '<p class="empty">Aucune note ni aucun point pour ces critères.</p>';

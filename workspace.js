@@ -1952,13 +1952,25 @@
     "created", "createdat", "creationdate", "datecreation", "datedecreation", "dateetheuredecreation", "cree", "creele",
     "modified", "modifiedat", "updated", "updatedat", "lastupdated", "lastupdatedat", "lastmodified", "lastmodifiedat",
     "modificationdate", "datemodification", "datedemodification", "datededernieremodification", "dateetheuredemodification",
-    "datemiseajour", "datedemiseajour", "modifie", "modifiele", "misajourle",
+    "datemiseajour", "datedemiseajour", "dernieremodification", "dernieremiseajour", "modifie", "modifiele", "misajourle",
   ]);
-  function chronologicalCards(kind, source) {
+  function activityFor(kind, includeDates = false) {
     const table = cfg(kind).table;
     const activityColumns = meta.filter(column => column.table === table &&
-      /^(?:Date(?:Time:.*)?|Text)$/.test(column.type) &&
+      (includeDates && column.type === "Date" || /^(?:DateTime(?::.*)?|Text)$/.test(column.type)) &&
       [column.colId, column.label].some(name => activityColumnNames.has(norm(name))));
+    return row => activityColumns.reduce((latest, column) => {
+      const value = row?.[column.colId];
+      if (!includeDates && column.type === "Text" && !/\d{1,2}:\d{2}/.test(value)) return latest;
+      return Math.max(latest, HierarchySort.date(value) ?? -Infinity);
+    }, -Infinity);
+  }
+  const activityFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
+  function activityLabel(timestamp) {
+    return Math.abs(timestamp) <= 8.64e15 ? activityFormat.format(timestamp) : "";
+  }
+  function chronologicalCards(kind, source) {
+    const activity = activityFor(kind, true);
     const date = (row, field) => {
       const value = dateText(val(kind, row, field));
       return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
@@ -1966,8 +1978,7 @@
     return source.map(row => ({
       row,
       day: kind === "notes" ? date(row, "Date") : date(row, "DateFin") || date(row, "DateDebut"),
-      activity: activityColumns.reduce((latest, column) =>
-        Math.max(latest, HierarchySort.date(row[column.colId]) ?? -Infinity), -Infinity),
+      activity: activity(row),
     })).sort((a, b) => b.day.localeCompare(a.day) || b.activity - a.activity || b.row.id - a.row.id)
       .map(item => item.row);
   }
@@ -6238,7 +6249,7 @@
   };
   window.createMeetingFollowup?.({
     data:()=>data, view:()=>view, config:cfg, column:col, value:val, display:displayValue,
-    values, targets, forwardedPoints, pointProjects, noteProjects, projectOf, title, fieldLabel, dateText,
+    values, targets, forwardedPoints, pointProjects, noteProjects, projectOf, title, fieldLabel, dateText, activityFor, activityLabel,
     referenceText:refText, normalize:norm, archived, searchableSelect, selection:()=>selection,
     busy:()=>!!editing||moving, showArchived:()=>$("showArchived").checked,
     message, openRecord:(kind,id)=>selectRecord(kind,id,null),
@@ -6251,7 +6262,7 @@
       ...filterValues("actions", row, "ResponsableDiPSi").filter(label => label.trim())
         .map(label => ["external:" + label, label + " (externe)"]),
     ],
-    title, display: (row, field) => displayValue("actions", row, field),
+    title, display: (row, field) => displayValue("actions", row, field), activityFor, activityLabel,
     date: row => dateText(val("actions", row, "DateFin")).replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1"),
     normalize: norm,
     archived: row => archived("actions", row),

@@ -37,6 +37,7 @@
     }
 
     function prepare() {
+      const activity = ctx.activityFor("actions");
       entries = ctx.actions().map(row => {
         const projects = ctx.projects(row).map(item => [String(item.id), ctx.title("projects", item)]);
         const owners = ctx.owners(row);
@@ -45,12 +46,12 @@
         const state = ctx.display(row, "Statut");
         const due = ctx.date(row) || ctx.display(row, "Echeance");
         return {
-          row, title, comment, state, due, archived: ctx.archived(row),
+          row, title, comment, state, due, activity: activity(row), archived: ctx.archived(row),
           projects: projects.length ? projects : [[none, "Sans projet"]],
           owners: owners.length ? owners : [[none, "Sans responsable"]],
           text: ctx.normalize([title, ...projects.map(pair => pair[1]), ...owners.map(pair => pair[1]), state, due, comment].join(" ")),
         };
-      }).sort((a, b) => collator.compare(a.title, b.title) || a.row.id - b.row.id);
+      }).sort((a, b) => b.activity - a.activity || b.row.id - a.row.id);
     }
 
     function compareGroups([idA, labelA], [idB, labelB]) {
@@ -74,7 +75,8 @@
 
     function card(entry) {
       const owners = entry.owners.map(([, label]) => label).join(", ");
-      const metadata = [owners, entry.state, entry.due ? "Échéance " + entry.due : "", entry.archived ? "Archivée" : ""].filter(Boolean);
+      const activity = ctx.activityLabel(entry.activity);
+      const metadata = [owners, entry.state, entry.due ? "Échéance " + entry.due : "", activity ? "Dernière activité " + activity : "", entry.archived ? "Archivée" : ""].filter(Boolean);
       return `<article class="followup-entry">
         <div class="followup-entry-heading">
           <h4>${esc(entry.title)}</h4>
@@ -103,7 +105,7 @@
       }
       const count = matching.length;
       status.textContent = `${count} action${count === 1 ? "" : "s"}`;
-      body.innerHTML = [...groups].sort(([a, x], [b, y]) => compareGroups([a, x.label], [b, y.label]))
+      body.innerHTML = [...groups].sort(([a, x], [b, y]) => y.entries[0].activity - x.entries[0].activity || compareGroups([a, x.label], [b, y.label]))
         .map(([id, group]) => `<section class="followup-meeting" data-followup-project="${esc(id)}">
           <h3>${esc(group.label)}</h3>${group.entries.map(card).join("")}
         </section>`).join("") || '<p class="empty">Aucune action pour ces critères.</p>';

@@ -32,6 +32,18 @@ async function setup({fixture,refs}) {
     {id:6,Code:'D006',Titre:'Point archivé',NoteOrigine:'N001',Projets:'P001',Archive:true},
     {id:7,Code:'D007',Titre:'Point sans réunion',Projets:'P001',Contenu:'Origine absente'},
   ];
+  db.meta.push(
+    {id:next++,parentId:4,table:'Sujets',colId:'Created_at',type:'DateTime:UTC'},
+    {id:next++,parentId:4,table:'Sujets',colId:'Horodatage',label:'Date de modification',type:'DateTime:UTC'},
+    {id:next++,parentId:6,table:'Points',colId:'Last_updated_at',type:'DateTime:UTC'},
+  );
+  const at=value=>Date.parse(value)/1000;
+  db.data.notes[0].Created_at=at('2026-11-25T09:00:00Z');
+  db.data.notes[0].Horodatage=at('2026-11-26T17:00:00Z');
+  db.data.notes[1].Created_at=at('2026-11-26T08:00:00Z');
+  db.data.notes[2].Horodatage=at('2026-11-27T09:00:00Z');
+  db.data.points[1].Last_updated_at=at('2026-11-26T16:30:00Z');
+  db.data.points[2].Last_updated_at=at('2026-11-26T10:00:00Z');
   if(refs) {
     db.tables.push({id:7,tableId:'Instances',label:'Instances'});
     const visibleCol=next++;
@@ -63,7 +75,7 @@ async function setup({fixture,refs}) {
   try {
     for(const width of [1400,768,390])for(const refs of [false,true])for(const colorScheme of ['light','dark']) {
       const phone=width===390;
-      const page=await browser.newPage({viewport:{width,height:phone?844:1000},screen:{width,height:phone?844:1000},hasTouch:phone,isMobile:phone,colorScheme}),errors=[];
+      const page=await browser.newPage({viewport:{width,height:phone?844:1000},screen:{width,height:phone?844:1000},hasTouch:phone,isMobile:phone,colorScheme,timezoneId:'Europe/Paris'}),errors=[];
       page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
       await page.route('https://docs.getgrist.com/**',r=>r.fulfill({body:''}));
       await page.addInitScript(setup,{fixture,refs});
@@ -95,14 +107,20 @@ async function setup({fixture,refs}) {
       assert.equal(await page.evaluate(()=>window.injected),undefined);
       assert.ok((await popup.innerText()).includes('<img src=x'));
       const meetingIds=()=>popup.locator('.followup-meeting').evaluateAll(rows=>rows.map(r=>Number(r.dataset.followupMeeting)));
-      assert.deepEqual(await meetingIds(),[2,1,4]);
-      await page.locator('#meetingFollowupOrder').selectOption('asc');assert.deepEqual(await meetingIds(),[1,2,4]);
+      const sameGroupPoints=()=>popup.locator('[data-followup-meeting="2"] .followup-group')
+        .filter({has:page.getByRole('heading',{name:'Projet Bêta',exact:true})}).locator('[data-followup-entry^="points:"] h5').allTextContents();
+      assert.deepEqual(await meetingIds(),[1,2,4]);
+      assert.deepEqual(await sameGroupPoints(),['Point Bêta','Point transverse']);
+      assert.match(await popup.locator('[data-followup-meeting="1"]').innerText(),/Dernière activité 26\/11\/2026.*18:00/);
+      assert.match(await popup.locator('[data-followup-entry="points:2"]').first().innerText(),/Dernière activité 26\/11\/2026.*17:30/);
+      await page.locator('#meetingFollowupOrder').selectOption('asc');assert.deepEqual(await meetingIds(),[2,1,4]);
+      assert.deepEqual(await sameGroupPoints(),['Point transverse','Point Bêta']);
       await page.locator('#meetingFollowupOrder').selectOption('desc');
       const picker=popup.getByRole('combobox',{name:'Instance ou projet'});
       await picker.fill('cod');await popup.getByRole('option',{name:'Codir',exact:true}).click();
       assert.deepEqual(await meetingIds(),[3]);
       await picker.fill('amand');await picker.press('ArrowDown');await picker.press('Enter');
-      assert.deepEqual(await meetingIds(),[2,1,4]);
+      assert.deepEqual(await meetingIds(),[1,2,4]);
       const alpha=popup.locator('.followup-group').filter({has:page.getByRole('heading',{name:'Projet Alpha',exact:true})});
       assert.equal(await alpha.getByText('Point Bêta',{exact:true}).count(),0);
       assert.equal(await alpha.getByText('Autre projet dans réunion Alpha',{exact:true}).count(),0);
