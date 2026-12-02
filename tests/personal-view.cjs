@@ -57,7 +57,26 @@ model.identity = {
       assert.deepEqual((await navigation.allTextContents()).slice(-3), ["À faire", "Me concernant", "Table / Timeline"]);
       const timelineLink = navigation.getByText("Table / Timeline", { exact: true });
       assert.equal(await timelineLink.isVisible(), !phone);
-      await page.locator('.workspace-header [data-view="projects"]').click();
+      if (phone) {
+        assert.equal(await page.locator(".workspace-header").isVisible(), false);
+        const tools = page.locator(".workspace-phone-tools");
+        const bounds = await tools.locator(":scope > details, :scope > button").evaluateAll(nodes =>
+          nodes.map(node => {
+            const rect = node.getBoundingClientRect();
+            return [Math.round(rect.top + rect.height / 2), rect.right];
+          }));
+        assert.equal(bounds.length, 4);
+        assert.equal(new Set(bounds.map(([center]) => center)).size, 1);
+        assert.ok(bounds.every(([, right]) => right <= width));
+        const phoneNav = tools.locator("#phoneNav");
+        await phoneNav.locator("summary").tap();
+        assert.deepEqual(await phoneNav.locator("button").allTextContents(),
+          ["Projets", "Chantiers", "Notes et réunions", "À faire", "Me concernant"]);
+        await phoneNav.locator('[data-view="projects"]').tap();
+      } else {
+        assert.equal(await page.locator(".workspace-header > .workspace-commands > #editionButton").isVisible(), true);
+        await page.locator('.workspace-header [data-view="projects"]').click();
+      }
       await page.locator('#list [data-kind="projects"]').first().click();
       const projectTimeline = page.locator("[data-project-timeline]");
       assert.equal(await projectTimeline.isVisible(), !phone);
@@ -72,7 +91,12 @@ model.identity = {
         await page.locator("#projectTimeline").waitFor();
         await page.locator("#timelineClose").click();
       }
-      await page.locator("#personalViewButton").click();
+      if (phone) {
+        await page.locator("#phoneNav summary").tap();
+        await page.locator("[data-phone-personal]").tap();
+        assert.equal(await page.locator("#phoneViewLabel").innerText(), "Me concernant");
+        assert.equal(await page.locator(".workspace-phone-tools #editionButton").isVisible(), true);
+      } else await page.locator("#personalViewButton").click();
       await page.locator("#personalMember").selectOption("101");
       const panel = page.locator("#personalView");
       assert.match(await panel.locator(".personal-group").first().innerText(), /Tâche externe/);

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Projets, notes et actions — Grist</title>
-    <link rel="stylesheet" href="workspace.css?v=20261202-plain-status" />
+    <link rel="stylesheet" href="workspace.css?v=20261202-phone-menu" />
     <link rel="stylesheet" href="meeting-mentions.css?v=20261202-todo-line" />
     <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
     <link rel="stylesheet" href="form-theme.css?v=20261117-shared-select" />
@@ -28,12 +28,13 @@
     </header>
     <div class="workspace-phone-tools phone-only">
       <details id="phoneNav" class="phone-only">
-        <summary id="phoneViewLabel">Actions</summary>
+        <summary><span id="phoneViewLabel">À faire</span></summary>
         <div>
           <button data-view="projects">Projets</button
           ><button data-view="streams">Chantiers</button
           ><button data-view="notes">Notes et réunions</button
-          ><button data-view="actions">Actions</button>
+          ><button data-view="actions">À faire</button>
+          <button type="button" data-phone-personal>Me concernant</button>
         </div>
       </details>
       <button
@@ -298,6 +299,6 @@
     <script src="workspace-identity.js?v=20261202-owner-view"></script>
     <script src="meeting-metadata.js?v=20261202-meeting-metadata"></script>
     <script src="status-catalog.js?v=20261202-plain-status"></script>
-    <script src="workspace.js?v=20261202-personal-return"></script>
+    <script src="workspace.js?v=20261202-phone-menu"></script>
   </body>
 </html>

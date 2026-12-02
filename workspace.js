@@ -26,16 +26,18 @@
     searchHome = document.createComment("search position");
   searchLabel.before(searchHome);
   const resetFilterHome = $("resetFilters").parentElement;
-  function placePhoneSearch() {
+  const editionHome = $("editionButton").parentElement;
+  function placePhoneControls() {
     if (phoneMode) {
       $("phoneSearch").append(searchLabel);
-      $("phoneFilters").after($("resetFilters"));
+      $("phoneFilters").after($("resetFilters"), $("editionButton"));
     } else {
       searchHome.after(searchLabel);
       resetFilterHome.append($("resetFilters"));
+      editionHome.prepend($("editionButton"));
     }
   }
-  placePhoneSearch();
+  placePhoneControls();
   function phoneDetail(show) {
     if (!phoneMode) return;
     if (show && !document.body.classList.contains("phone-detail"))
@@ -2412,7 +2414,7 @@
       ? "Édition activée"
       : "Édition désactivée";
     document
-      .querySelectorAll("[data-view], #personalViewButton, #mappingButton, #refresh, #editionButton")
+      .querySelectorAll("[data-view], [data-phone-personal], #personalViewButton, #mappingButton, #refresh, #editionButton")
       .forEach((b) => (b.disabled = moving));
     document
       .querySelectorAll(
@@ -2441,9 +2443,10 @@
     personalActive = active;
     document.body.classList.toggle("personal-view", active);
     personalPanel.hidden = !active;
-    const button = $("personalViewButton");
-    if (active) button.setAttribute("aria-current", "page");
-    else button.removeAttribute("aria-current");
+    for (const button of document.querySelectorAll("#personalViewButton, [data-phone-personal]")) {
+      if (active) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    }
   }
   let personalIdentity = { id: null, owner: false }, identityRead = 0;
   let ownerSelectedMember = "";
@@ -2677,12 +2680,13 @@
     if (!open) return;
     selectRecord(open.dataset.personalOpen, Number(open.dataset.id), open);
   });
-  $("personalViewButton").addEventListener("click", async () => {
+  async function openPersonalView() {
     if (moving) return;
     if (editing) {
       message("Enregistrez ou annulez les modifications avant de changer de vue.");
       return;
     }
+    $("phoneNav").open = false;
     if (!personalActive && previousLocations.at(-1)?.personal) {
       travel("back");
       return;
@@ -2692,11 +2696,14 @@
     render();
     await refresh;
     if (personalActive && (personalIdentity.id !== null || personalIdentity.owner)) render();
-  });
+  }
+  $("personalViewButton").addEventListener("click", openPersonalView);
+  document.querySelector("[data-phone-personal]").addEventListener("click", openPersonalView);
 
   function render({ searchOnly = false } = {}) {
     if (personalActive) {
       document.body.dataset.currentView = "personal";
+      $("phoneViewLabel").textContent = "Me concernant";
       document.querySelectorAll("[data-view].active").forEach(button => button.classList.remove("active"));
       renderPersonal();
       syncEdition();
@@ -2717,7 +2724,7 @@
         view === "streams"
           ? cfg("streams").label || "Chantiers"
           : view === "actions"
-            ? "Actions"
+            ? "À faire"
             : cfg(view).label || schemas[view].label;
       advancedUI();
       document
@@ -5712,7 +5719,7 @@
     phoneMode = next;
     if (phoneMode && $("projectTimeline").open) $("projectTimeline").close();
     document.body.classList.toggle("phone-mode", phoneMode);
-    placePhoneSearch();
+    placePhoneControls();
     document.body.classList.remove("phone-detail", "phone-filters-open");
     $("phoneFilters").setAttribute("aria-expanded", "false");
     if (!editing) {
@@ -5735,12 +5742,12 @@
         }
         $("phoneNav").open = false;
         const wasPersonal = personalActive;
-        showPersonal(false);
         if (!wasPersonal && view === b.dataset.view) {
           if(!demo){await refreshNativeScope();await load();}
           return;
         }
         rememberLocation();
+        showPersonal(false);
         setTrackingView(b.dataset.view);
         phoneDetail(false);
         selection = null;

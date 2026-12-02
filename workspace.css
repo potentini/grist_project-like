@@ -996,10 +996,7 @@ body[data-current-view="notes"] .item[data-kind="actions"] {
 body.phone-mode {
   font-size: 13px;
 }
-body.phone-mode > header > div:first-child,
-body.phone-mode #mappingButton,
-body.phone-mode #refresh,
-body.phone-mode > .workspace-header > nav > a[href="timeline.html"],
+body.phone-mode > .workspace-header,
 body.phone-mode #mapping {
   display: none !important;
 }
@@ -1008,17 +1005,27 @@ body.phone-mode .phone-only {
 }
 body.phone-mode #phoneNav {
   position: relative;
-  flex: 1;
-  min-width: 120px;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 14rem;
 }
 body.phone-mode #phoneNav > summary {
   cursor: pointer;
   border: 1px solid #ccd5e2;
   border-radius: 6px;
-  padding: 7px 9px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 4px 6px;
   background: white;
   font-weight: 600;
 }
+body.phone-mode #phoneNav > summary::-webkit-details-marker { display: none; }
+body.phone-mode #phoneNav > summary::after { content: "▾"; }
+body.phone-mode #phoneNav[open] > summary::after { content: "▴"; }
+body.phone-mode #phoneViewLabel { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 body.phone-mode #phoneNav > div {
   position: absolute;
   top: 100%;
@@ -1040,8 +1047,10 @@ body.phone-mode #phoneNav button {
 body.phone-mode #editionButton,
 body.phone-mode #phoneFilters,
 body.phone-mode #resetFilters {
+  flex: 0 0 auto;
   font-size: 12px;
-  padding: 7px;
+  min-height: 34px;
+  padding: 4px 6px;
   white-space: nowrap;
 }
 body.phone-mode #resetFilters > span { display: none; }
@@ -1430,10 +1439,12 @@ body.phone-mode .detail-navigation button {
 
 body.phone-mode .workspace-phone-tools {
   display: flex;
-  gap: 7px;
-  padding: 6px 9px;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
 }
-body.personal-view :is(.workspace-phone-tools, #filterPanel, #phoneSearch, main) { display: none; }
+body.personal-view :is(#filterPanel, #phoneSearch, main),
+body.phone-mode.personal-view :is(#phoneFilters, #resetFilters, #filterPanel) { display: none; }
 #personalView { flex: 1 1 0; min-height: 0; overflow: auto; padding: 8px 16px 20px; }
 .personal-content { max-width: 1056px; margin: auto; }
 .personal-heading { align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid #dbe1eb; border-radius: 8px; }
