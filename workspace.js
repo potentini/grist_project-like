@@ -2675,17 +2675,16 @@
     }
     const open = event.target.closest("[data-personal-open]");
     if (!open) return;
-    const kind = open.dataset.personalOpen;
-    showPersonal(false);
-    setTrackingView(kind === "actions" ? "actions" : ["notes", "points"].includes(kind) ? "notes" : "projects");
-    filterOptions();
-    selectRecord(kind, Number(open.dataset.id), null);
-    render();
+    selectRecord(open.dataset.personalOpen, Number(open.dataset.id), open);
   });
   $("personalViewButton").addEventListener("click", async () => {
     if (moving) return;
     if (editing) {
       message("Enregistrez ou annulez les modifications avant de changer de vue.");
+      return;
+    }
+    if (!personalActive && previousLocations.at(-1)?.personal) {
+      travel("back");
       return;
     }
     showPersonal(true);
@@ -3405,6 +3404,35 @@
           : folded.add(d.dataset.sectionKey),
       );
   }
+  function personalCardPath(card) {
+    const path = [];
+    while (card) {
+      path.unshift(card.dataset.personalKind + ":" + card.dataset.personalId);
+      card = card.parentElement.closest(".personal-card");
+    }
+    return path.join("/");
+  }
+  function capturePersonalLocation(source) {
+    return {
+      tab: personalTab,
+      dueGroup: personalDueGroup,
+      owner: ownerSelectedMember,
+      openCards: [...personalPanel.querySelectorAll(".personal-card[open]")].map(personalCardPath),
+      scroll: personalPanel.scrollTop,
+      focus: personalCardPath(source?.closest(".personal-card")),
+    };
+  }
+  function restorePersonalLocation(location) {
+    const openCards = new Set(location.openCards);
+    let focus;
+    for (const card of personalPanel.querySelectorAll(".personal-card")) {
+      const path = personalCardPath(card);
+      card.open = openCards.has(path);
+      if (path === location.focus) focus = card.querySelector(":scope > .personal-card-actions [data-personal-open]");
+    }
+    personalPanel.scrollTop = location.scroll;
+    focus?.focus({ preventScroll: true });
+  }
   function captureLocation(source = null) {
     rememberDetailFolds();
     let focus = null;
@@ -3419,6 +3447,8 @@
     return {
       selection: selection ? { ...selection } : null,
       view,
+      personal: personalActive ? capturePersonalLocation(source) : null,
+      phoneDetail: document.body.classList.contains("phone-detail"),
       quickSelections: structuredClone(quickSelections),
       advancedJoin,
       advancedSelected: [...advancedSelected],
@@ -3454,12 +3484,21 @@
       );
   }
   function historyToolbar(itemActions = "") {
+    const back = previousLocations.at(-1)?.personal ? "Retour à Me concernant" : "Retour";
     return `<div class="detail-navigation">
-      <nav aria-label="Historique du panneau"><button type="button" data-history="back">← Retour</button><button type="button" data-history="forward">Suivant →</button></nav>
+      <nav aria-label="Historique du panneau"><button type="button" data-history="back">← ${back}</button><button type="button" data-history="forward">Suivant →</button></nav>
       ${itemActions ? `<div class="detail-item-actions">${itemActions}</div>` : ""}
     </div>`;
   }
   function restoreLocation(location) {
+    const personal = location.personal;
+    showPersonal(!!personal);
+    phoneDetail(!personal && location.phoneDetail);
+    if (personal) {
+      personalTab = personal.tab;
+      personalDueGroup = personal.dueGroup;
+      ownerSelectedMember = personal.owner;
+    }
     setTrackingView(location.view);
     Object.assign(
       quickSelections,
@@ -3498,6 +3537,7 @@
         .querySelectorAll("[data-kind]")
         [location.focus.index]?.focus({ preventScroll: true });
     restorePaneScroll(location.scroll);
+    if (personal) restorePersonalLocation(personal);
   }
   function travel(direction) {
     if (editing || moving) return;
@@ -3508,9 +3548,18 @@
     restoreLocation(from.pop());
   }
   function selectRecord(k, id, source) {
+    const fromPersonal = personalActive && source?.matches("[data-personal-open]");
+    if (fromPersonal) {
+      rememberLocation(source);
+      showPersonal(false);
+      setTrackingView(k === "actions" ? "actions" : ["notes", "points"].includes(k) ? "notes" : "projects");
+      filterOptions();
+    }
     phoneDetail(true);
-    if (selection?.k === k && selection.id === id) return;
-    rememberLocation(source);
+    if (!fromPersonal) {
+      if (selection?.k === k && selection.id === id) return;
+      rememberLocation(source);
+    }
     const left = { top: $("list").scrollTop, left: $("list").scrollLeft };
     selection = { k, id };
     render();
@@ -5654,7 +5703,8 @@
       );
       return;
     }
-    phoneDetail(false);
+    if (previousLocations.at(-1)?.personal) travel("back");
+    else phoneDetail(false);
   };
   const updatePhoneMode = () => {
     const next = isPhone();

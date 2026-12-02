@@ -26,6 +26,9 @@ participants.type = "RefList:Equipe";
 model.data.points.push({ ...model.data.points[0], id: 2, Titre: "Point isolé du Codir", NoteOrigine: 2 });
 model.data.actions.push({ ...model.data.actions[0], id: 99, Titre: "Action issue du Codir", Responsable: 101, NoteOrigine: 2, PointOrigine: 0, Projet: 0, Chantier: 0, Tache: 0, DateFin: "2026-12-30" });
 
+for (let id = 200; id < 220; id++) {
+  model.data.actions.push({ id, Titre: "Action de suivi " + id, Responsable: 101, Statut: "À faire" });
+}
 model.meta.push({ id: 2232, parentId: 4, table: "Notes", colId: "ActionsReferencees", label: "Actions", type: "RefList:Actions" });
 model.data.notes[1].ActionsReferencees = ["L", 99];
 model.tables.push({ id: 8, tableId: "Suivi_Identite" });
@@ -109,6 +112,14 @@ model.identity = {
       await page.locator("#quickUpdateDialog").getByRole("button", { name: "À faire", exact: true }).click();
       await scopedTask.locator("dl").getByText("À faire", { exact: true }).waitFor();
       assert.equal(await scopedTask.evaluate(card => card.open), true);
+      if (phone) {
+        await scopedTask.getByRole("button", { name: "Ouvrir la fiche" }).click();
+        await page.locator("#detail h2").waitFor();
+        await page.locator("#phoneBack").click();
+        assert.equal(await scope.isVisible(), true);
+        assert.equal(await mine.isVisible(), false);
+        assert.equal(await scopedTask.evaluate(card => card.open), true);
+      }
       await panel.getByRole("button", { name: "Projets", exact: true }).click();
       assert.equal(await panel.locator('[data-personal-kind="tasks"]').count(), 2);
       assert.match(await panel.locator('[data-personal-kind="projects"][data-personal-id="2"] > summary').innerText(), /Chemin de rattachement/);
@@ -118,6 +129,27 @@ model.identity = {
       assert.equal(await panel.locator('[data-personal-kind="notes"][data-personal-id="2"]').count(), 0);
       await panel.getByRole("button", { name: "Actions", exact: true }).click();
       assert.match(await panel.locator('[data-personal-id="99"] > summary').innerText(), /Action issue du Codir.*Issu de Autre réunion/s);
+      const lastAction = panel.locator('[data-personal-kind="actions"][data-personal-id="219"]');
+      const otherAction = panel.locator('[data-personal-kind="actions"][data-personal-id="209"]');
+      await otherAction.locator("summary").click();
+      await lastAction.locator("summary").click();
+      const lastOpen = lastAction.getByRole("button", { name: "Ouvrir la fiche" });
+      await lastOpen.scrollIntoViewIfNeeded();
+      const scroll = await panel.evaluate(element => element.scrollTop);
+      assert.ok(scroll > 100);
+      await lastOpen.click();
+      await page.getByRole("heading", { name: "Action de suivi 219", exact: true }).waitFor();
+      await page.locator('#detail [data-history="back"]').click();
+      assert.equal(await panel.locator('[data-personal-tab="actions"]').getAttribute("aria-pressed"), "true");
+      assert.equal(await otherAction.evaluate(card => card.open), true);
+      assert.equal(await lastAction.evaluate(card => card.open), true);
+      assert.equal(await panel.evaluate(element => element.scrollTop), scroll);
+      assert.equal(await lastOpen.evaluate(button => button === document.activeElement), true);
+      if (width === 1440) {
+        await lastOpen.click();
+        await page.locator("#personalViewButton").click();
+        assert.equal(await panel.evaluate(element => element.scrollTop), scroll);
+      }
       const standalone = panel.locator('[data-personal-kind="actions"][data-personal-id="99"]');
       await standalone.locator("summary").click();
       await standalone.getByRole("button", { name: "Supprimer", exact: true }).click();

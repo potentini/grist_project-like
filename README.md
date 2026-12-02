@@ -436,6 +436,8 @@ Dépliez une carte de **Me concernant** pour voir son responsable, ses niveaux s
 
 En mode **Édition**, **Supprimer** ouvre la confirmation de suppression directement depuis une carte concernée. Le widget vérifie ses liens avant toute suppression.
 
+Après **Ouvrir la fiche** depuis **Me concernant**, **Retour à Me concernant** retrouve l’onglet, le groupe d’échéances, les cartes dépliées et la position de défilement. Sur téléphone, la flèche de retour ramène au même endroit.
+
 ### Titres et dates des réunions dans le suivi
 
 Avec le compte propriétaire, enregistrez le mapping des réunions, des points et des actions, puis ouvrez **Mapping → Afficher le titre et la date via les points et actions… → Configurer dans Grist**. La formule ajoute aux points et actions le titre et la date de leur réunion d’origine. Ces informations sont visibles aux lecteurs des points et actions. Les notes générales, les participants et l’ouverture de la réunion restent soumis aux droits Grist.
