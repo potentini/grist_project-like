@@ -26,6 +26,8 @@ participants.type = "RefList:Equipe";
 model.data.points.push({ ...model.data.points[0], id: 2, Titre: "Point isolé du Codir", NoteOrigine: 2 });
 model.data.actions.push({ ...model.data.actions[0], id: 99, Titre: "Action issue du Codir", Responsable: 101, NoteOrigine: 2, PointOrigine: 0, Projet: 0, Chantier: 0, Tache: 0, DateFin: "2026-12-30" });
 
+model.meta.push({ id: 2232, parentId: 4, table: "Notes", colId: "ActionsReferencees", label: "Actions", type: "RefList:Actions" });
+model.data.notes[1].ActionsReferencees = ["L", 99];
 model.tables.push({ id: 8, tableId: "Suivi_Identite" });
 model.meta.push({ id: 2230, parentId: 8, table: "Suivi_Identite", colId: "Collaborateur", type: "Ref:Equipe" });
 model.identity = {
@@ -102,6 +104,7 @@ model.identity = {
       await standalone.locator("summary").click();
       await standalone.getByRole("button", { name: "Supprimer", exact: true }).click();
       await page.locator("#removalPreview").getByText("Action issue du Codir", { exact: true }).waitFor();
+      assert.match(await page.locator("#removalPreview").innerText(), /Seul le parent direct/);
       assert.equal(await page.locator("#removalConfirm").isChecked(), false);
       await page.locator("#removalSubmit").click();
       assert.equal(await page.locator("#removalDialog").isVisible(), true);
@@ -110,6 +113,10 @@ model.identity = {
         await page.locator("#removalSubmit").click();
         await standalone.waitFor({ state: "detached" });
         assert.ok(await page.evaluate(() => writes.some(([op, table, id]) => op === "RemoveRecord" && table === "Actions" && id === 99)));
+        assert.deepEqual(await page.evaluate(() => batches.at(-1)), [
+          ["UpdateRecord", "Notes", 2, { ActionsReferencees: ["L"] }],
+          ["RemoveRecord", "Actions", 99],
+        ]);
       } else {
         await page.locator("#removalCancel").click();
         assert.equal(await standalone.isVisible(), true);

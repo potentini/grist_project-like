@@ -1636,6 +1636,23 @@
   function removalBlockers(deps, parent) {
     return deps.filter((d) => !parent || d.table !== cfg(parent.k).table || d.id !== parent.id);
   }
+  function inferredRemovalParent(kind, row) {
+    const field = hierarchyParentField[kind];
+    let candidates = [];
+    if (field) {
+      candidates = targets(kind, row, field).map(parent => [links[kind][field], parent]);
+    } else if (kind === "points") {
+      candidates = targets(kind, row, "NoteOrigine").map(note => ["notes", note]);
+    } else if (kind === "actions") {
+      const points = targets(kind, row, "PointOrigine");
+      const meetings = targets(kind, row, "NoteOrigine").filter(note =>
+        !points.some(point => has("points", point, "NoteOrigine", note)));
+      candidates = [...actionPlacements(row), ...points.map(point => ["points", point]), ...meetings.map(note => ["notes", note])];
+    }
+    if (candidates.length !== 1) return null;
+    const [[k, parent]] = candidates;
+    return { k, id: parent.id };
+  }
   function validateRemovalParent(k, row, parent) {
     if (!parent) return;
     const source = (data[parent.k] || []).find((r) => r.id === parent.id);
@@ -1746,6 +1763,8 @@
       const deps = await incomingLinks(k, row);
       validateRemovalParent(k, row, parent);
       if (removal !== operation || !$("removalDialog").open) return;
+      if (mode === "delete") parent ||= inferredRemovalParent(k, row);
+      removal.effectiveParent = parent;
       removal.row = structuredClone(row);
       removal.deps = deps;
       removal.blockers = removalBlockers(deps, parent);
@@ -1757,7 +1776,7 @@
             ? "Restaurer"
             : "Archiver";
       $("removalPreview").innerHTML =
-        `<p><strong>${esc(title(k, row))}</strong></p><p>${deps.length} élément(s) référencent cette ligne.</p>${deps.length ? "<ul>" + deps.map((d) => `<li>${esc(d.title)} — ${esc(d.table)} (${esc(d.cols.join(", "))})</li>`).join("") + "</ul>" : ""}${mode === "delete" && multipleParents ? "<p>Cet élément est rattaché à plusieurs parents.</p>" : ""}<p>${mode === "delete" ? (removal.blockers.length || multipleParents ? "Suppression bloquée : réaffectez ou retirez ces liens auparavant. Vous pouvez archiver cet élément pour conserver ses références." : "Seule cette ligne sera supprimée définitivement. Aucun autre élément ne sera supprimé." + (parent && deps.length ? " Seul le parent depuis lequel vous supprimez cet élément le référence : son lien sera retiré, ses formules seront recalculées." : "")) : mode === "restore" ? "Cet élément réapparaîtra dans le suivi actif." : "Les données et les liens seront conservés. Les dépendants ne seront pas archivés ; ils resteront accessibles sous le parent affiché comme contexte archivé."}</p>`;
+        `<p><strong>${esc(title(k, row))}</strong></p><p>${deps.length} élément(s) référencent cette ligne.</p>${deps.length ? "<ul>" + deps.map((d) => `<li>${esc(d.title)} — ${esc(d.table)} (${esc(d.cols.join(", "))})</li>`).join("") + "</ul>" : ""}${mode === "delete" && multipleParents ? "<p>Cet élément est rattaché à plusieurs parents.</p>" : ""}<p>${mode === "delete" ? (removal.blockers.length || multipleParents ? "Suppression bloquée : réaffectez ou retirez ces liens auparavant. Vous pouvez archiver cet élément pour conserver ses références." : "Seule cette ligne sera supprimée définitivement. Aucun autre élément ne sera supprimé." + (parent && deps.length ? " Seul le parent direct référence cet élément. Son lien sera retiré et ses formules seront recalculées." : "")) : mode === "restore" ? "Cet élément réapparaîtra dans le suivi actif." : "Les données et les liens seront conservés. Les dépendants ne seront pas archivés ; ils resteront accessibles sous le parent affiché comme contexte archivé."}</p>`;
       $("removalSubmit").textContent = verb;
       if (mode === "delete" && (removal.blockers.length || multipleParents)) return;
       if (mode !== "delete") {
@@ -1826,13 +1845,17 @@
         validateRemovalParent(k, fresh, parent);
         if (hasMultipleParents(k, fresh)) throw Error("Cet élément est rattaché à plusieurs parents.");
         const deps = await incomingLinks(k, fresh);
-        removal.blockers = removalBlockers(deps, parent);
+        const currentParent = parent || inferredRemovalParent(k, fresh);
+        const previousParent = removal.effectiveParent;
+        if (currentParent?.k !== previousParent?.k || currentParent?.id !== previousParent?.id)
+          throw Error("Le rattachement au parent a changé. Fermez puis rouvrez cet aperçu.");
+        removal.blockers = removalBlockers(deps, currentParent);
         if (removal.blockers.length)
           throw Error(
             "Des liens référencent encore cet élément. Fermez puis rouvrez cet aperçu pour les consulter.",
           );
         await grist.docApi.applyUserActions([
-          ...await parentLinkRemovalActions(k, fresh, deps, parent),
+          ...await parentLinkRemovalActions(k, fresh, deps, currentParent),
           ["RemoveRecord", cfg(k).table, id],
         ]);
         if (selection?.k === k && selection.id === id) selection = null;

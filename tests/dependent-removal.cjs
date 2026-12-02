@@ -75,11 +75,11 @@ function fixture(refs, formula) {
         assert.deepEqual(style,['rgb(180, 35, 24)','rgb(255, 255, 255)']);
         assert.equal(await remove.locator('xpath=preceding-sibling::button[1]').getAttribute('class'),'move-button');
 
-        // The generic delete keeps its original strict rule.
+        // The same unique-parent exception also applies from the detail.
         await page.locator('#detail [data-kind=tasks][data-id="2"]').first().click();
         await page.locator('#detail .detail-item-actions [data-removal=delete]').click();
-        await page.getByText(/Suppression bloquée/).waitFor();
-        assert.equal(await page.locator('#removalSubmit').isDisabled(),true);
+        await page.locator('#removalSubmit:enabled').waitFor();
+        assert.match(await page.locator('#removalPreview').innerText(),/Seul le parent direct/);
         await page.locator('#removalCancel').click();
         await page.locator('#detail [data-history=back]').click();
 
