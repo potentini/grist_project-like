@@ -79,7 +79,8 @@ const fixture = require('./timeline-fixture.cjs');
           const header = [...document.querySelectorAll('#tableView th')].find(cell => cell.textContent.trim().startsWith('Statut'));
           return header?.getBoundingClientRect().width > minimum;
         }, initialStatusWidth);
-        assert.equal(await titleWidth(), initialTitleWidth);
+        await page.waitForFunction(expected =>
+          document.querySelector('#tableView th')?.getBoundingClientRect().width === expected, initialTitleWidth);
         await page.setViewportSize({ width, height: 900 });
       } else {
         assert.ok(room.table > room.available);

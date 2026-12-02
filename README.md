@@ -219,7 +219,7 @@ Les quatre niveaux Projets, Chantiers, Taches et Actions proposent un champ Resp
 
 Dans le panneau droit, **Éléments dépendants**, **Notes et réunions associées** et **Actions associées** disposent d’une flèche de pliage/dépliage. Leur état est propre à l’élément et conservé pendant la navigation et les retours de la session. Le pliage reste possible en lecture seule.
 
-Dans **Éléments dépendants** d’un projet, chantier ou d’une tâche, **Masquer les éléments dépendants terminés** retire les descendants et actions associées dont le statut est Fait, Terminé, Done, Clos ou Clôturé (sans distinction de casse ni d’accents). Un parent terminé reste visible comme contexte s’il a des descendants non terminés. Cette case est désactivée au chargement, conserve son choix pendant la navigation de la session et ne modifie ni les données, ni les filtres de la liste, ni le contenu des timelines.
+Les éléments **Terminé** et **Annulé** sont masqués par défaut. Cochez **Afficher terminés et annulés** dans les filtres du suivi, dans **Éléments dépendants**, dans **Me concernant** ou dans le menu **Affichage** des timelines. Un parent clos reste visible lorsqu’il donne le chemin d’un élément ouvert. Les éléments clos sortent des retards et de **Mes prochaines échéances**.
 
 Vérification du masquage et des couleurs par défaut sur PC, tablette et téléphone : `node tests/completed-dependents.cjs` (serveur local sur le port 8766).
 
@@ -441,3 +441,7 @@ En mode **Édition**, **Supprimer** ouvre la confirmation de suppression directe
 Avec le compte propriétaire, enregistrez le mapping des réunions, des points et des actions, puis ouvrez **Mapping → Afficher le titre et la date via les points et actions… → Configurer dans Grist**. La formule ajoute aux points et actions le titre et la date de leur réunion d’origine. Ces informations sont visibles aux lecteurs des points et actions. Les notes générales, les participants et l’ouverture de la réunion restent soumis aux droits Grist.
 
 Dans **Notes et réunions → Suivi**, **Projet** est sélectionné à l’ouverture. Choisissez **Tous les projets** pour retrouver aussi les points accessibles sans projet. Ils restent regroupés par réunion d’origine, avec son titre et sa date, même lorsque son compte rendu est protégé. Le suivi par **Instance** reste disponible.
+
+### Table commune Statuts
+
+Mappez le champ **Statut** de chaque projet, chantier, tâche et action sur sa colonne de référence vers la table **Statuts**. Le widget reconnaît les colonnes **Code**, **Libellé**, **Catégorie**, **Couleur**, **Ordre** et **Symbole** d’après leur nom ou leur libellé. **Catégorie** vaut **Ouvert**, **Terminé** ou **Annulé**. Le bouton **Statut** présente les références dans l’ordre défini. Les cartes utilisent le libellé, la couleur et le symbole. Le symbole reste visible dans la timeline quand les libellés sont masqués. Les anciens statuts Texte et Choix restent pris en charge.

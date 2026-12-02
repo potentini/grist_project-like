@@ -126,3 +126,14 @@ html[data-project-popup] :is(#tableAddLevel1Btn,.table-actions-cell,#toggleMappi
   .hierarchy-table th:has(.table-title-resize) { padding-inline-end: 25px; }
   .table-title-resize { width: 22px; }
 }
+.timeline-status-symbol {
+  position: absolute;
+  z-index: 1;
+  inset-inline-start: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-weight: 750;
+  pointer-events: none;
+}
+.gantt-bar.has-status-symbol .bar-label.inside { margin-inline-start: 13px; }
+.milestone-status-symbol { inset-inline-start: auto; color: var(--text); }

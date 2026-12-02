@@ -49,6 +49,7 @@ function setup(fixture) {
     fetchTable:async table=>{
       window.reads++;
       const kind=kindForTable(table);
+      if (table === 'Statuts' && fixture.statuses) return structuredClone(fixture.statuses);
       if (table === 'Suivi_Identite' && fixture.identity) {
         const account = new URLSearchParams(location.search).get('identity');
         if (account === 'unavailable') throw Error('Accès refusé');

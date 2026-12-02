@@ -1,4 +1,4 @@
-module.exports = ({ shared = false, renamedLevels = false, adaptiveColumns = false } = {}) => {
+module.exports = ({ shared = false, renamedLevels = false, adaptiveColumns = false, statuses = false } = {}) => {
   const tables = [
     { id: 1, tableId: "Projets" },
     { id: 2, tableId: "Chantiers" },
@@ -126,6 +126,22 @@ module.exports = ({ shared = false, renamedLevels = false, adaptiveColumns = fal
     meta.push({ id: ++next, parentId: 1, table: "Projets", colId: "Statut", label: "Statut", type: "Text" });
     levels[1].statusCol = "Statut";
     levels[1].extraFields = [{ id: "portfolioOrder", label: "Position dans le portefeuille de projets", colId: "Ordre" }];
+  }
+  if (statuses) {
+    tables.push({ id: 8, tableId: "Statuts" });
+    for (const [colId, label] of [["Libell_", "Libellé"], ["Cat_gorie", "Catégorie"], ["Code", "Code"],
+      ["Couleur", "Couleur"], ["Ordre", "Ordre"], ["Symbole", "Symbole"]])
+      meta.push({ id: ++next, parentId: 8, table: "Statuts", colId, label, type: "Text" });
+    db.Statuts = [
+      { id: 5, Code: "TERMINE", Libell_: "Livré", Cat_gorie: "Terminé", Couleur: "#7FC7E8", Ordre: 50, Symbole: "✓" },
+      { id: 9, Code: "EN_ATTENTE", Libell_: "En attente", Cat_gorie: "Ouvert", Couleur: "#F3D44F", Ordre: 30, Symbole: "‖" },
+      { id: 12, Code: "ANNULE", Libell_: "Annulé", Cat_gorie: "Annulé", Couleur: "#818387", Ordre: 60, Symbole: "×" },
+    ];
+    meta.push({ id: ++next, parentId: 3, table: "Taches", colId: "Statut", label: "Statut", type: "Ref:Statuts" });
+    levels[3].statusCol = "Statut";
+    db.Taches[0].Statut = 9;
+    db.Taches[1].Statut = 5;
+    db.Taches[2].Statut = 12;
   }
   window.timelineMeta = meta;
   window.db = db;

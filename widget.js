@@ -62,6 +62,10 @@
 
   let zoomMode = "all";
   let allRecords = [];
+  const statuses = window.workspaceStatuses;
+  const statusCatalogs = new Map();
+  const timelineShowClosed = document.getElementById("timelineShowClosed");
+  let showClosed = false;
   let treeRoots = [];
   let flatTracks = [];
   let nodeById = new Map();
@@ -199,7 +203,7 @@
     return {
       zoomMode,
       rangeLayoutVersion: 2,
-      ...(planningLayout ? { planningLayoutVersion: 1, tableTitleWidth } : {}),
+      ...(planningLayout ? { planningLayoutVersion: 1, tableTitleWidth, showClosed } : {}),
       colorField,
       labelsVisible,
       compactChildren,
@@ -240,6 +244,7 @@
     if (planningLayout) {
       if (!s.planningLayoutVersion && allowEditing !== tableAllowEditing) allowEditing = false;
       tableAllowEditing = allowEditing;
+      if (typeof s.showClosed === "boolean") showClosed = s.showClosed;
       if (Number.isFinite(s.tableTitleWidth)) tableTitleWidth = clampTitleWidth(s.tableTitleWidth);
     }
     if (s.expandedNodes && typeof s.expandedNodes === "object") expandedNodes = { ...s.expandedNodes };
@@ -890,9 +895,16 @@
     return expansion[node.id] !== false;
   }
 
+  function statusAvailable(node) {
+    if (!planningLayout || !statuses || showClosed) return true;
+    const raw = node.fieldRawValues ? node.fieldRawValues.status : node.status;
+    return (node.statusInfo?.category || statuses.classify(raw)) === "open" || node.children.some(statusAvailable);
+  }
+
   function scopedTimelineNodes() {
     const nodes = [];
     function addDescendants(node) {
+      if (!statusAvailable(node)) return;
       nodes.push(node);
       node.children.forEach(addDescendants);
     }
@@ -904,10 +916,13 @@
     const roots = new Set();
     for (const id of tableSelection) {
       const root = ancestorChainForNode(nodeById.get(id))[0];
-      if (root) roots.add(root);
+      if (root && statusAvailable(root)) roots.add(root);
     }
-    if (!roots.size && treeRoots.length) roots.add([...treeRoots].sort(sortNodes)[0]);
-    const nextScopes = (alignedLayout() ? [...treeRoots] : [...roots]).sort(compareNodesForTimeline);
+    if (!roots.size) {
+      const first = treeRoots.filter(statusAvailable).sort(sortNodes)[0];
+      if (first) roots.add(first);
+    }
+    const nextScopes = (alignedLayout() ? treeRoots.filter(statusAvailable) : [...roots]).sort(compareNodesForTimeline);
     reset ||= nextScopes.length !== timelineScopes.length
       || nextScopes.some((root, index) => root.id !== timelineScopes[index].id);
     timelineScopes = nextScopes;
@@ -925,7 +940,8 @@
     }
     const tracks = [];
     function walk(node) {
-      const children = sortedTimelineChildren(node);
+      if (!statusAvailable(node)) return;
+      const children = sortedTimelineChildren(node).filter(statusAvailable);
       tracks.push({ kind: "node", node });
       if (!isNodeExpanded(node)) return;
       if (compactChildren && children.length && children.every((c) => !c.children.length && !isNodeSelected(c.id))) {
@@ -1092,6 +1108,7 @@
   function getColorForNode(node) {
     if (colorField === "level") return node.level === 1 ? "#4f46e5" : node.level === 2 ? "#0ea5e9" : "#10b981";
     if (colorField === "status") {
+      if (node.statusInfo?.color) return node.statusInfo.color;
       const s = String(node.status || "").trim().toLowerCase();
       if (["fait", "terminé", "termine", "done", "clos", "clôturé", "cloture"].includes(s)) return planningLayout ? "#07856f" : "#10b981";
       if (["en cours", "ongoing", "started"].includes(s)) return planningLayout ? "#5145cd" : "#3b82f6";
@@ -1452,7 +1469,10 @@
     node.startDate = startDate;
     node.endDate = endDate;
     node.explicitDates = !!(startDate || endDate);
-    node.status = String(directFieldValue(row, cfg, "status") || "");
+    const rawStatus = directFieldValue(row, cfg, "status");
+    const statusColumn = sourceColumnMetaCache.get(metadataKey(cfg.tableId, cfg.statusCol));
+    node.statusInfo = statusCatalogs.get(statuses?.findTable(statusColumn))?.get(Number(rawStatus));
+    node.status = node.statusInfo?.label || String(rawStatus || "");
     const responsibleRaw = directFieldValue(row, cfg, "responsible");
     node.responsible = displayValueForField(responsibleRaw);
     node.progress = parseProgress(directFieldValue(row, cfg, "progress"), cfg.progressBaseOne);
@@ -1691,6 +1711,25 @@
     if (request.mode === "selection" && directUnconstrainedTreeCache && directBuildConfigSignature === directMappingSignature()) {
       const constrained = applyDirectSelectionConstraintFromCache();
       return finalizeDirectVisibleTree(constrained.roots, constrained.nodes);
+    }
+
+    statusCatalogs.clear();
+    if (planningLayout && statuses) {
+      const columns = [...sourceColumnMetaCache.values()];
+      const refs = new Set(LEVELS.map(({ level }) => {
+        const cfg = directMappingConfig.levels[level];
+        return statuses.findTable(sourceColumnMetaCache.get(metadataKey(cfg?.tableId, cfg?.statusCol)));
+      }).filter(Boolean));
+      await Promise.all([...refs].map(async table => {
+        const fields = columns.filter(col => col.tableId === table);
+        if (!statuses.build(fields, [])) return;
+        try {
+          const catalog = statuses.build(fields, await fetchDirectTableRows(table, request));
+          statusCatalogs.set(table, catalog);
+          for (const column of columns.filter(col => col.refTableId === table))
+            refOptionsCache.set(refOptionsKey(column), [...catalog].map(([id, entry]) => ({ value: String(id), label: entry.label })));
+        } catch { /* Missing reference data keeps the source rows visible. */ }
+      }));
     }
 
     const nodes = new Map();
@@ -2200,11 +2239,20 @@
         m.addEventListener("mouseleave", () => scheduleTooltipHide());
         attachMilestoneDrag(m);
         timelineGridEl.appendChild(m);
+        if (node.statusInfo?.symbol) {
+          const glyph = document.createElement("span");
+          glyph.className = "timeline-status-symbol milestone-status-symbol";
+          glyph.textContent = node.statusInfo.symbol;
+          glyph.title = node.statusInfo.label;
+          glyph.style.left = (x + 10) + "px";
+          glyph.style.top = centerY + "px";
+          timelineGridEl.append(glyph);
+        }
         if (labelsVisible && !hideLabel) {
           const label = document.createElement("span");
           label.className = `milestone-label level-${node.level}`;
           label.textContent = node.label;
-          label.style.left = (x + 18) + "px";
+          label.style.left = (x + (node.statusInfo?.symbol ? 27 : 18)) + "px";
           label.style.top = centerY + "px";
           timelineGridEl.appendChild(label);
         }
@@ -2228,6 +2276,16 @@
       bar.style.background = barColor;
       bar.style.setProperty('--bar-color',barColor);
       bar.style.setProperty('--bar-text',textForBackground(barColor));
+      if (node.statusInfo?.symbol) {
+        const glyph = document.createElement("span");
+        glyph.className = "timeline-status-symbol";
+        glyph.textContent = node.statusInfo.symbol;
+        glyph.title = node.statusInfo.label;
+        glyph.style.color = statuses.ink(barColor);
+        bar.classList.add("has-status-symbol");
+        bar.append(glyph);
+      }
+      if (node.statusInfo?.color && colorField === "status") bar.style.outline = "1px solid #536173";
       bar.dataset.nodeId = node.id;
       bar.dataset.start = s.toISOString();
       bar.dataset.end = e.toISOString();
@@ -2896,6 +2954,7 @@
       for (const node of ancestorChainForNode(nodeById.get(id))) selectedPath.add(node.id);
     }
     function walk(node) {
+      if (!statusAvailable(node)) return;
       const matchesSelf = !filtered || isNodeSelected(node.id) || nodeMatchesTableFilters(node);
       const matchesSubtree = !filtered || matchesSelf || (node.children || []).some(subtreeMatchesTableFilters) || selectedPath.has(node.id);
       if (!matchesSubtree) return;
@@ -3204,6 +3263,7 @@
   }
 
   function render() {
+    if (timelineShowClosed) timelineShowClosed.checked = showClosed;
     updateZoomButtons();
     updateViewModeButtons();
     if (!allRecords.length) {
@@ -3612,6 +3672,12 @@
   toggleSidebarBtn.addEventListener("click", () => {
     const collapsed = ganttContainer.classList.toggle("sidebar-collapsed");
     toggleSidebarBtn.textContent = collapsed ? "Afficher liste" : "Masquer liste";
+  });
+  timelineShowClosed?.addEventListener("change", () => {
+    showClosed = timelineShowClosed.checked;
+    refreshTimelineRange();
+    saveState();
+    render();
   });
   toggleLabelsBtn.addEventListener("click", () => {
     labelsVisible = !labelsVisible;

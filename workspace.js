@@ -247,17 +247,36 @@
   const folded = new Set(),
     searchFolded = new Set();
   let treeSearch = "";
-  let hideCompletedDependents = false;
-  function completed(k, r) {
-    return ["fait", "termine", "done", "clos", "cloture"].includes(
-      norm(val(k, r, "Statut")),
-    );
+  const statuses = window.workspaceStatuses;
+  const statusCatalogs = new Map();
+  function statusCatalog(column) {
+    const table = statuses.findTable(column);
+    if (!table) return null;
+    const records = tableRows(table);
+    const cached = statusCatalogs.get(table);
+    if (cached?.meta === meta && cached.records === records) return cached.catalog;
+    const catalog = statuses.build(meta.filter(field => field.table === table), records);
+    statusCatalogs.set(table, { meta, records, catalog });
+    return catalog;
+  }
+  function statusInfo(kind, row) {
+    return statusCatalog(col(kind, "Statut"))?.get(Number(val(kind, row, "Statut")));
+  }
+  function closed(kind, row) {
+    const value = statusInfo(kind, row)?.category || statuses.classify(displayValue(kind, row, "Statut"));
+    return value !== "open";
+  }
+  function statusVisible(kind, row) {
+    return $("showClosed").checked || !closed(kind, row);
   }
   function visibleDependentTree(node) {
-    if (!node || !hideCompletedDependents) return node;
+    if (!node || $("showClosed").checked) return node;
     const kids = node.kids.map(visibleDependentTree).filter(Boolean);
-    // Keep completed parents as context for descendants that still need attention.
-    return !completed(node.k, node.r) || kids.length ? { ...node, kids } : null;
+    return statusVisible(node.k, node.r) || kids.length ? { ...node, kids } : null;
+  }
+  function statusBadge(info, label = info.label) {
+    const style = info.color ? ` style="background:${info.color};color:${statuses.ink(info.color)}"` : "";
+    return `<span class="shared-status-badge"${style}>${info.symbol ? `<span aria-hidden="true">${esc(info.symbol)}</span> ` : ""}${esc(label)}</span>`;
   }
   function foldState(key) {
     return key.startsWith("left-") && treeSearch ? searchFolded : folded;
@@ -430,6 +449,8 @@
       return Array.isArray(value)
         ? values(value).join(", ")
         : String(value ?? "");
+    const catalog = statusCatalog(m);
+    if (catalog) return catalog.get(Number(value))?.label || "";
     if (isTeamReference(m) && (cfg("team").fields?.Prenom || cfg("team").fields?.Nom))
       return values(value).filter(id => Number(id) > 0).map(id => {
         const person = referenceRow(cfg("team").table, id);
@@ -591,9 +612,9 @@
     ownerFilter: [],
     statusFilter: [],
   };
-  const filterFlags = ["unlinked", "overdue", "showArchived"];
+  const filterFlags = ["unlinked", "overdue", "showArchived", "showClosed"];
   const viewFilterKeys = ["ownerFilter", "statusFilter"];
-  const activeFilterFlags = () => view === "actions" ? filterFlags : ["showArchived"];
+  const activeFilterFlags = () => view === "actions" ? filterFlags : ["showArchived", "showClosed"];
   const viewFilters = {};
   function rememberViewFilters() {
     viewFilters[view] = Object.fromEntries(viewFilterKeys.map(id => [id, quickSelections[id]]));
@@ -1302,7 +1323,7 @@
     return (
       /^\d{4}-\d{2}-\d{2}$/.test(d) &&
       d < localToday() &&
-      !["fait", "abandonne"].includes(norm(val("actions", r, "Statut")))
+      !closed("actions", r)
     );
   }
   function transformed(k, r) {
@@ -2050,6 +2071,7 @@
       nativeMatch(k, r) &&
       advancedMatch(k, r) &&
       (!archived(k, r) || $("showArchived").checked) &&
+      statusVisible(k, r) &&
       matchesProjectFilter(k, r) &&
       (!o.length ||
         ownerOptions(k, r).some(([id]) => o.includes(id))) &&
@@ -2129,7 +2151,9 @@
       displayValue(k, r, "Echeance"),
       cfg(k).fieldLabels?.Echeance || "Échéance",
     );
-    add("Statut", displayValue(k, r, "Statut"));
+    const status = statusInfo(k, r);
+    if (status) facts.push(statusBadge(status));
+    else add("Statut", displayValue(k, r, "Statut"));
     add("Etat", displayValue(k, r, "Etat"));
     if (rich)
       for (const extra of cfg(k).extraFields || [])
@@ -2275,6 +2299,7 @@
       (filtered &&
         editionEnabled &&
         hierarchy &&
+        statusVisible(k, r) &&
         !norm($("search").value) &&
         advancedMatch(k, r))
       ? { k, r, kids }
@@ -2282,7 +2307,7 @@
   }
   function quickFieldSupported(field, column) {
     return field === "Avancement" ? /^(Numeric|Int)$/.test(column?.type || "") :
-      ["Statut", "Etat"].includes(field) && /^(Text|Choice)$/.test(column?.type || "");
+      ["Statut", "Etat"].includes(field) && (/^(Text|Choice)$/.test(column?.type || "") || field === "Statut" && !!statusCatalog(column));
   }
   function quickFieldEditable(field, column) {
     return quickFieldSupported(field, column) && !column.isFormula;
@@ -2319,20 +2344,23 @@
     const row = (data[k] || []).find(r => r.id === id), m = col(k, field);
     if (!row || inactive(k, row) || !quickFieldEditable(field, m)) return;
     let choices;
+    const catalog = field === "Statut" ? statusCatalog(m) : null;
     if (field === "Avancement") choices = [0, 25, 50, 75, 100];
+    else if (catalog) choices = [0, ...catalog.keys()];
     else {
       if (m.type === "Choice") {
         try { choices = JSON.parse(m.widgetOptions || "{}").choices || []; } catch { choices = []; }
       } else choices = [...new Set((data[k] || []).map(r => val(k, r, field)).filter(Boolean))];
       choices = [...new Set(["", ...choices, val(k, row, field)])];
     }
-    quickUpdate = { k, id, field, column: m.colId, before: structuredClone(val(k, row, field)), choices };
+    quickUpdate = { k, id, field, column: m.colId, type: m.type, before: structuredClone(val(k, row, field)), choices };
     $("quickUpdateTitle").textContent = field === "Avancement" ? "Modifier l’avancement" : "Modifier le statut";
     $("quickUpdateItem").textContent = title(k, row);
     $("quickUpdateError").textContent = "";
     $("quickUpdateChoices").innerHTML = choices.map((v, i) => {
+      const entry = catalog?.get(v);
       const current = field === "Avancement" ? progressPercent(k, row) === v : val(k, row, field) === v;
-      return `<button type="button" data-quick-choice="${i}" aria-pressed="${current}">${esc(field === "Avancement" ? v + " %" : v || "Non renseigné")}</button>`;
+      return `<button type="button" data-quick-choice="${i}" aria-pressed="${current}">${entry ? statusBadge(entry) : esc(field === "Avancement" ? v + " %" : v || "Non renseigné")}</button>`;
     }).join("");
     $("quickUpdateDialog").showModal();
   }
@@ -2348,7 +2376,7 @@
     try {
       await refreshMetadata();
       const m = col(q.k, q.field);
-      if (!quickFieldEditable(q.field, m) || m.colId !== q.column)
+      if (!quickFieldEditable(q.field, m) || (m.colId !== q.column || m.type !== q.type))
         throw Error("Le mapping ou la nature du champ a changé. Fermez puis rouvrez ce choix.");
       const fresh = rows(await grist.docApi.fetchTable(mappedTableId(q.k))).find(r => r.id === q.id);
       if (!fresh || inactive(q.k, fresh)) throw Error("Cet élément n’est plus actif.");
@@ -2358,6 +2386,9 @@
       if (q.field !== "Avancement" && m.type === "Choice" && selected && selected !== q.before &&
           !(JSON.parse(m.widgetOptions || "{}").choices || []).includes(selected))
         throw Error("Ce statut n’est plus proposé par Grist.");
+      const refTable = q.field === "Statut" ? statuses.findTable(m) : "";
+      if (refTable && selected && !rows(await grist.docApi.fetchTable(refTable)).some(row => Number(row.id) === selected))
+        throw Error("Ce statut n’est plus disponible dans Grist.");
       const value = q.field === "Avancement" ? selected / (progressBaseOne(q.k) ? 100 : 1) : selected;
       if (JSON.stringify(value) !== JSON.stringify(q.before))
         await grist.docApi.applyUserActions([["UpdateRecord", mappedTableId(q.k), q.id, { [m.colId]: value }]]);
@@ -2473,6 +2504,7 @@
     });
   }
   function renderPersonal() {
+    const toggle = `<label class="dependent-filter"><input type="checkbox" data-show-closed ${$("showClosed").checked ? "checked" : ""}> Afficher terminés et annulés</label>`;
     const openCards = new Set([...personalPanel.querySelectorAll(".personal-card[open]")].map(card =>
       card.dataset.personalKind + ":" + card.dataset.personalId));
     const people = cfg("team").table ? tableRows(cfg("team").table) : [];
@@ -2497,11 +2529,13 @@
     const previewing = personalIdentity.owner && member.id !== detected?.id;
     const memberLabel = teamChoice(member);
     const visible = (kind, row) => !inactive(kind, row) && nativeMatch(kind, row);
-    const groups = window.workspacePersonal.collect({
+    const personalGroups = window.workspacePersonal.collect({
       data, visible, targets, actionAssociations,
       owns: (kind, row) => isTeamReference(col(kind, "Responsable")) &&
         values(val(kind, row, "Responsable")).some(id => Number(id) === member.id),
     });
+    const groups = Object.fromEntries(Object.entries(personalGroups).map(([kind, entries]) =>
+      [kind, entries.filter(({ row }) => statusVisible(kind, row))]));
     const meetingPoints = new Map(), covered = new Set();
     if (personalTab === "notes") {
       const points = new Map(groups.points.map(entry => [entry.row.id, entry]));
@@ -2549,7 +2583,10 @@
         ["Statut", displayValue(kind, row, statusField)],
         ["Avancement", progress == null ? "" : progressText(progress) + " %"],
       ].filter(([, value]) => value);
-      const properties = facts.length ? `<dl class="personal-facts">${facts.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>` : "";
+      const properties = facts.length ? `<dl class="personal-facts">${facts.map(([label, value]) => {
+        const info = label === "Statut" ? statusInfo(kind, row) : null;
+        return `<div><dt>${esc(label)}</dt><dd>${info ? statusBadge(info) : esc(value)}</dd></div>`;
+      }).join("")}</dl>` : "";
       const quick = editionEnabled && !demo ? [statusField, "Avancement"]
         .filter(field => quickFieldEditable(field, col(kind, field)))
         .map(field => `<button type="button" data-quick-field="${field}" data-quick-kind="${kind}" data-quick-id="${row.id}">${field === "Avancement" ? "Avancement" : "Statut"}</button>`).join("") : "";
@@ -2583,7 +2620,7 @@
     let body;
     if (personalTab === "due") {
       const dated = [...window.workspacePersonal.hierarchy.flatMap(kind => groups[kind]), ...groups.actions]
-        .filter(entry => validDate(dateFor(entry)) && !completed(entry.kind, entry.row) && norm(val(entry.kind, entry.row, "Statut")) !== "abandonne")
+        .filter(entry => validDate(dateFor(entry)) && !closed(entry.kind, entry.row))
         .sort((a, b) => dateFor(a).localeCompare(dateFor(b)));
       const dueGroups = [
         { id: "mine", short: previewing ? "Attribués" : "À moi", label: previewing ? "À traiter par " + memberLabel : "À traiter par moi", entries: dated.filter(entry => entry.direct) },
@@ -2600,9 +2637,10 @@
         .map(entry => card(entry)).join("");
     } else body = groups.actions.map(entry => card(entry)).join("");
     personalPanel.innerHTML = `<div class="personal-content">${heading}<div class="personal-tabs" role="group" aria-label="Rubriques personnelles">${tabs.map(([id, label, fullLabel]) =>
-      `<button type="button" data-personal-tab="${id}" aria-pressed="${personalTab === id}"${fullLabel ? ` aria-label="${fullLabel}" title="${fullLabel}"` : ""}>${label}${fullLabel ? '<span class="personal-tab-extra"> et points</span>' : ""}</button>`).join("")}</div>${body || empty}</div>`;
+      `<button type="button" data-personal-tab="${id}" aria-pressed="${personalTab === id}"${fullLabel ? ` aria-label="${fullLabel}" title="${fullLabel}"` : ""}>${label}${fullLabel ? '<span class="personal-tab-extra"> et points</span>' : ""}</button>`).join("")}</div>${personalTab === "due" ? "" : toggle}${body || empty}</div>`;
   }
   personalPanel.addEventListener("change", event => {
+    if (event.target.matches("[data-show-closed]")) { updateShowClosed(event.target.checked); return; }
     if (event.target.id !== "personalMember") return;
     if (personalIdentity.owner) {
       ownerSelectedMember = event.target.value;
@@ -3312,7 +3350,6 @@
         if (Array.isArray(saved[key])) for (const value of saved[key]) set.add(value);
       }
       treeSearch = typeof saved.treeSearch === "string" ? saved.treeSearch : "";
-      hideCompletedDependents = saved.hideCompletedDependents === true;
       $("advancedFilters").open = saved.advancedOpen === true;
       $("hierarchySortSettings").open = saved.sortOpen === true;
       if (phoneMode) setPhoneFiltersOpen(saved.phoneFiltersOpen === true);
@@ -3332,7 +3369,6 @@
         searchFolded: [...searchFolded],
         treeSearch,
         scroll: paneScroll(),
-        hideCompletedDependents,
         phoneDetail: document.body.classList.contains("phone-detail"),
         phoneFiltersOpen: document.body.classList.contains("phone-filters-open"),
         advancedOpen: $("advancedFilters").open,
@@ -3366,6 +3402,7 @@
     "search",
     "unlinked",
     "showArchived",
+    "showClosed",
     "overdue",
   ];
   function rememberDetailFolds() {
@@ -3718,7 +3755,7 @@
         "dependents",
         "Éléments dépendants",
         (filterDependents
-          ? `<label class="dependent-filter"><input type="checkbox" data-hide-completed-dependents ${hideCompletedDependents ? "checked" : ""}> Masquer les éléments dépendants terminés</label>`
+          ? `<label class="dependent-filter"><input type="checkbox" data-show-closed ${$("showClosed").checked ? "checked" : ""}> Afficher terminés et annulés</label>`
           : "") +
           deps
             .map(([kind, row]) => branch(visibleDependentTree(tree(kind, row)), "right-dependents", { k, r }))
@@ -3748,7 +3785,7 @@
         "actions",
         "Actions associées",
         actions
-          .filter((x) => !filterDependents || !hideCompletedDependents || !completed("actions", x))
+          .filter((x) => statusVisible("actions", x))
           .map((x) => {
             return actionPlacements(x).some(([type, parent]) => type === k && parent.id === r.id)
               ? branch(tree("actions", x), "right-actions", { k, r })
@@ -3784,13 +3821,16 @@
     }
     syncEdition();
   }
-  $("detail").addEventListener("change", (event) => {
-    if (!event.target.matches("[data-hide-completed-dependents]")) return;
-    hideCompletedDependents = event.target.checked;
-    const scrollTop = $("detail").scrollTop;
-    renderDetail();
-    $("detail").scrollTop = scrollTop;
-    scheduleWorkspaceLocationSave();
+  function updateShowClosed(value) {
+    $("showClosed").checked = value;
+    const top = $("detail").scrollTop;
+    filterOptions();
+    render();
+    $("detail").scrollTop = top;
+    persistFilters(true);
+  }
+  $("detail").addEventListener("change", event => {
+    if (event.target.matches("[data-show-closed]")) updateShowClosed(event.target.checked);
   });
   function mappedTableId(k) {
     const c=cfg(k),table=tables.find(t=>t.tableId===c.table && (!c.tableRef || Number(t.id)===Number(c.tableRef)));
@@ -5675,6 +5715,7 @@
     "unlinked",
     "overdue",
     "showArchived",
+    "showClosed",
   ])
     $(id).onchange = () => {
       if (Object.hasOwn(quickSelections, id)) {
@@ -5932,7 +5973,7 @@
       $("timelineTitle").textContent =
         "Timeline — " + title("projects", project);
       $("timelineFrame").src =
-        "timeline.html?projectPopup=1&v=20261201-adaptive-columns";
+        "timeline.html?projectPopup=1&v=20261202-status-catalog";
       $("projectTimeline").showModal();
     },
     true,
@@ -6742,6 +6783,7 @@
     searchableSelect,
     busy: () => !!editing || moving,
     showArchived: () => $("showArchived").checked,
+    showClosed: () => $("showClosed").checked, closed: row => closed("actions", row),
     view: () => view,
     message,
     openRecord: id => selectRecord("actions", id, null),

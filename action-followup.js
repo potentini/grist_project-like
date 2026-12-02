@@ -19,6 +19,7 @@
         <label class="followup-target">Projet<select id="actionFollowupProject"></select></label>
         <label class="followup-target">Responsable<select id="actionFollowupOwner"></select></label>
         <label class="followup-search">Rechercher<input id="actionFollowupSearch" type="search" placeholder="Titre, commentaire…" /></label>
+        <label><input id="actionFollowupClosed" type="checkbox" /> Afficher terminés et annulés</label>
         <label class="followup-archived"><input id="actionFollowupArchived" type="checkbox" /> Inclure les archivées</label>
       </div>
       <p id="actionFollowupStatus" class="followup-status" role="status"></p>
@@ -27,7 +28,7 @@
 
     const $ = name => dialog.querySelector("#actionFollowup" + name);
     const project = $("Project"), owner = $("Owner"), search = $("Search");
-    const includeArchived = $("Archived"), body = $("Body"), status = $("Status");
+    const includeArchived = $("Archived"), includeClosed = $("Closed"), body = $("Body"), status = $("Status");
     let entries = [], trigger = null;
     for (const [select, field, all, id] of [
       [project, "Projet", "Tous les projets", "actionFollowupProjectOptions"],
@@ -47,7 +48,7 @@
         const state = ctx.display(row, "Statut");
         const due = ctx.date(row) || ctx.display(row, "Echeance");
         return {
-          row, title, comment, state, due, origin, activity: activity(row), archived: ctx.archived(row),
+          row, title, comment, state, due, origin, closed: ctx.closed(row), activity: activity(row), archived: ctx.archived(row),
           projects: projects.length ? projects : [[none, "Sans projet"]],
           owners: owners.length ? owners : [[none, "Sans responsable"]],
           text: ctx.normalize([title, ...projects.map(pair => pair[1]), ...owners.map(pair => pair[1]), state, due, comment, origin].join(" ")),
@@ -68,7 +69,7 @@
     }
 
     function refreshChoices() {
-      const active = entries.filter(entry => includeArchived.checked || !entry.archived);
+      const active = entries.filter(entry => (includeArchived.checked || !entry.archived) && (includeClosed.checked || !entry.closed));
       populate(project, active.flatMap(entry => entry.projects), "Tous les projets");
       populate(owner, active.flatMap(entry => entry.owners), "Tous les responsables");
       render();
@@ -91,7 +92,7 @@
     function render() {
       const query = ctx.normalize(search.value);
       const matching = entries.filter(entry =>
-        (includeArchived.checked || !entry.archived) &&
+        (includeArchived.checked || !entry.archived) && (includeClosed.checked || !entry.closed) &&
         (!owner.value || entry.owners.some(([id]) => id === owner.value)) &&
         (!project.value || entry.projects.some(([id]) => id === project.value)) &&
         (!query || entry.text.includes(query)),
@@ -123,6 +124,7 @@
       trigger = button;
       search.value = project.value = owner.value = "";
       includeArchived.checked = ctx.showArchived();
+      includeClosed.checked = ctx.showClosed();
       prepare();
       refreshChoices();
       dialog.showModal();
@@ -135,7 +137,7 @@
       trigger = null;
     });
     project.onchange = owner.onchange = search.oninput = render;
-    includeArchived.onchange = refreshChoices;
+    includeArchived.onchange = includeClosed.onchange = refreshChoices;
     body.onclick = event => {
       const button = event.target.closest("[data-followup-action]");
       if (!button) return;

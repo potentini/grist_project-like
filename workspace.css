@@ -1487,3 +1487,11 @@ body.personal-view :is(.workspace-phone-tools, #filterPanel, #phoneSearch, main)
   .personal-columns[data-active-due-group="mine"] [data-due-group="scope"],
   .personal-columns[data-active-due-group="scope"] [data-due-group="mine"] { display: none; }
 }
+.shared-status-badge {
+  display: inline-block;
+  max-width: 100%;
+  padding: 1px 5px;
+  border: 1px solid #536173;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}

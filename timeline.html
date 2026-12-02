@@ -1219,7 +1219,7 @@
       .touch-editor [data-touch-close] { display:block; float:right; padding:2px 7px; margin:0 0 5px 6px; }
     </style>
     <link rel="stylesheet" href="form-theme.css?v=20261114-control-contrast" />
-    <link rel="stylesheet" href="timeline-layout.css?v=20261201-personal" />
+    <link rel="stylesheet" href="timeline-layout.css?v=20261202-status-catalog" />
     <link rel="stylesheet" href="workspace-header.css?v=20261202-inline-commands" />
   </head>
 
@@ -1282,6 +1282,7 @@
         <summary>Affichage</summary>
         <div class="display-options">
           <div class="control"><label for="colorFieldSelect">Couleur par</label><select id="colorFieldSelect"></select></div>
+          <label><input id="timelineShowClosed" type="checkbox" /> Afficher terminés et annulés</label>
           <div class="timeline-sort-control">
             <label for="projectSortSelect">Projets</label><select id="projectSortSelect"></select>
             <label for="timelineDateSortSelect">Niveaux inférieurs</label><select id="timelineDateSortSelect"></select>
@@ -1363,6 +1364,7 @@
 
     <script src="hierarchy-sort.js?v=20261113-sorting"></script>
     <script src="timeline-popup.js?v=20261201-integration"></script>
-    <script src="widget.js?v=20261201-adaptive-columns-{{ site.github.build_revision }}"></script>
+    <script src="status-catalog.js?v=20261202-status-catalog"></script>
+    <script src="widget.js?v=20261202-status-catalog-{{ site.github.build_revision }}"></script>
   </body>
 </html>
