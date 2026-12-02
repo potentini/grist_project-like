@@ -4,21 +4,27 @@ window.workspaceIdentity = (() => {
   const member = "Collaborateur";
   const email = "Email";
   const memo = "grist_project-like · identité du suivi v1";
-  const policy = [
+  const ownerRule = ["user.Access == OWNER and rec.id == 1 and rec.Collaborateur == 0", "+R"];
+  const legacyPolicy = [
     ["user.Access != OWNER", "-CUD"],
     ["user.IsLoggedIn and user.Email and rec.Collaborateur > 0 and user.Email.lower() == rec.Email", "+R"],
     ["", "-R"],
   ];
+  const policy = [...legacyPolicy.slice(0, -1), ownerRule, legacyPolicy.at(-1)];
+  const ruleAction = (resource, rulePos, [aclFormula, permissionsText]) =>
+    ["AddRecord", "_grist_ACLRules", null, { resource, aclFormula, permissionsText, rulePos, memo }];
 
   function matchesSchema(columns, team) {
     return !!team && columns.some(column => column.table === table &&
       column.colId === member && column.type === "Ref:" + team);
   }
 
-  function identify(rows) {
-    if (rows.length !== 1) return null;
-    const id = rows[0][member];
-    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  function profile(rows) {
+    const owner = rows.some(row => row.id === 1 && row[member] === 0);
+    const members = owner ? rows.filter(row => row.id !== 1) : rows;
+    if (members.length > 1 || members.some(row => !Number.isSafeInteger(row[member]) || row[member] <= 0))
+      return { id: null, owner: false };
+    return { id: members[0]?.[member] ?? null, owner };
   }
 
   function plan({ team, emailColumn, directory, tables, columns, resources, rules }) {
@@ -32,9 +38,19 @@ window.workspaceIdentity = (() => {
       const installed = rules.filter(rule => Number(rule.resource) === Number(expectedResource?.id))
         .sort((a, b) => Number(a.rulePos) - Number(b.rulePos));
       const emailField = columns.find(column => column.table === table && column.colId === email);
-      if (expectedResource && matchesSchema(columns, team) && emailField?.isFormula && emailField.formula?.trim() === formula &&
-          installed.length === policy.length && installed.every((rule, i) =>
-            rule.memo === memo && rule.aclFormula === policy[i][0] && rule.permissionsText === policy[i][1])) return [];
+      const samePolicy = expected => installed.length === expected.length && installed.every((rule, i) =>
+        rule.memo === memo && rule.aclFormula === expected[i][0] && rule.permissionsText === expected[i][1]);
+      if (expectedResource && matchesSchema(columns, team) && emailField?.isFormula && emailField.formula?.trim() === formula) {
+        if (samePolicy(policy)) return [];
+        if (samePolicy(legacyPolicy)) {
+          const prior = Number(installed[1].rulePos), after = Number(installed[2].rulePos);
+          const position = prior + (after - prior) / 2;
+          if (position > prior && position < after) return [
+            ruleAction(Number(expectedResource.id), position, ownerRule),
+            ["AddRecord", table, null, { [member]: 0 }],
+          ];
+        }
+      }
       throw Error("La table Suivi_Identite ou ses règles diffèrent de la configuration attendue. Vérifiez-les dans Grist.");
     }
     const people = directory.filter(row => String(row[emailColumn] ?? "").trim());
@@ -46,12 +62,10 @@ window.workspaceIdentity = (() => {
         { id: email, type: "Text", isFormula: true, formula },
       ]],
       ["AddRecord", "_grist_ACLResources", -1, { tableId: table, colIds: "*" }],
-      ...policy.map(([aclFormula, permissionsText], index) => ["AddRecord", "_grist_ACLRules", null, {
-        resource: -1, aclFormula, permissionsText, rulePos: position + index + 1, memo,
-      }]),
-      // A blank row means an unfiltered table with a single collaborator still yields more than one row.
-      ["BulkAddRecord", table, Array(people.length + 1).fill(null), { [member]: [0, ...people.map(row => row.id)] }],
+      ...policy.map((rule, index) => ruleAction(-1, position + index + 1, rule)),
+      // One blank row is visible to owners; the other makes an unfiltered table ambiguous.
+      ["BulkAddRecord", table, Array(people.length + 2).fill(null), { [member]: [0, ...people.map(row => row.id), 0] }],
     ];
   }
-  return { table, matchesSchema, identify, plan };
+  return { table, matchesSchema, profile, plan };
 })();

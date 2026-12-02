@@ -17,11 +17,12 @@
   gap: 4px;
 }
 .workspace-header > nav {
-  padding-inline-end: 12px;
+  flex-basis: 100%;
+  min-width: 0;
+  padding: 0;
   margin: 0;
-  border-inline-end: 1px solid #ccd5e2;
 }
-.workspace-header .workspace-commands { margin: 0; }
+.workspace-header .workspace-commands { flex-basis: 100%; justify-content: flex-start; margin: 0; }
 .workspace-header > nav :is(button,a,span), .workspace-header .workspace-commands button {
   display: inline-flex;
   align-items: center;

@@ -31,6 +31,7 @@ model.data.notes[1].ActionsReferencees = ["L", 99];
 model.tables.push({ id: 8, tableId: "Suivi_Identite" });
 model.meta.push({ id: 2230, parentId: 8, table: "Suivi_Identite", colId: "Collaborateur", type: "Ref:Equipe" });
 model.identity = {
+  owner: [{ id: 1, Collaborateur: 0 }, { id: 2, Collaborateur: 101 }],
   camille: [{ id: 1, Collaborateur: 101 }],
   lea: [{ id: 2, Collaborateur: 102 }],
   ambiguous: [{ id: 1, Collaborateur: 101 }, { id: 2, Collaborateur: 102 }],
@@ -150,6 +151,21 @@ model.identity = {
       await page.locator("#personalMember").waitFor();
       assert.equal(await page.locator("#personalMember").inputValue(), "101");
       if (width === 1440) {
+        const ownerUrl = new URL("index.html?identity=owner#view=personal", origin).href;
+        await page.goto(ownerUrl);
+        const picker = page.locator("#personalMember");
+        await picker.locator("option").filter({ hasText: "Moi · Camille" }).waitFor({ state: "attached" });
+        assert.equal(await picker.inputValue(), "101");
+        await picker.selectOption("102");
+        await panel.getByRole("heading", { name: /À traiter par Léa/ }).waitFor();
+        await picker.selectOption("101");
+        await panel.getByRole("heading", { name: /À traiter par moi/ }).waitFor();
+        await picker.selectOption("102");
+        await page.reload();
+        await page.locator("#list > *").first().waitFor();
+        await page.locator("#personalViewButton").click();
+        await picker.locator("option").filter({ hasText: "Moi · Camille" }).waitFor({ state: "attached" });
+        assert.equal(await picker.inputValue(), "101");
         for (const [account, expected] of [["camille", "101"], ["lea", "102"]]) {
           await page.goto(new URL(`index.html?identity=${account}#view=personal`, origin).href);
           await page.locator(`[data-personal-identity="${expected}"]`).waitFor();

@@ -30,6 +30,8 @@ const fixture = require('./timeline-fixture.cjs');
       }));
       const timelineHeader = (await topBar()).map(line => line.replace(/\s+/g, ''));
       const timelineHeaderBounds = await topBarBounds();
+      assert.equal(timelineHeaderBounds[0][0], timelineHeaderBounds[1][0]);
+      assert.ok(timelineHeaderBounds[1][1] > timelineHeaderBounds[0][1]);
       assert.equal(await page.locator('button[data-planning-mode=split]').getAttribute('aria-pressed'), 'true');
       assert.equal(await timeline.isVisible(), true);
       if (width > 700) {

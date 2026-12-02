@@ -2419,15 +2419,19 @@
     if (active) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
-  let automaticPersonalMember = null, identityRead = 0;
+  let personalIdentity = { id: null, owner: false }, identityRead = 0;
+  let ownerSelectedMember = "";
   async function refreshPersonalIdentity() {
     const revision = ++identityRead;
-    automaticPersonalMember = null;
+    personalIdentity = { id: null, owner: false };
     const identity = window.workspaceIdentity;
     if (demo || !identity.matchesSchema(meta, cfg("team").table)) return;
     try {
-      const id = identity.identify(rows(await grist.docApi.fetchTable(identity.table)));
-      if (revision === identityRead) automaticPersonalMember = id;
+      const current = identity.profile(rows(await grist.docApi.fetchTable(identity.table)));
+      if (revision === identityRead) {
+        personalIdentity = current;
+        if (!current.owner) ownerSelectedMember = "";
+      }
     } catch {
       // The helper may be unavailable to a user with no matching account.
     }
@@ -2474,18 +2478,23 @@
     const storageKey = personalStorageKey();
     let saved = "";
     try { if (storageKey) saved = sessionStorage.getItem(storageKey) || ""; } catch {}
-    const detected = people.find(row => row.id === automaticPersonalMember);
-    const member = detected || people.find(row => String(row.id) === (storageKey ? saved : personalMember));
+    const detected = people.find(row => row.id === personalIdentity.id);
+    const findMember = id => people.find(row => String(row.id) === id);
+    const member = personalIdentity.owner ? findMember(ownerSelectedMember) || detected :
+      detected || findMember(storageKey ? saved : personalMember);
     const choices = people.map(row => [row.id, teamChoice(row)]).sort((a, b) => a[1].localeCompare(b[1], "fr"));
-    const identity = detected ? `<p class="personal-profile" data-personal-identity="${detected.id}" title="${esc(teamChoice(detected))}"><span class="personal-profile-label">Compte Grist identifié · </span><strong>${esc(teamChoice(detected))}</strong></p>` :
-      choices.length ? `<label class="personal-profile"><span class="personal-profile-label">Collaborateur</span><select id="personalMember"><option value="">Choisir mon nom</option>${choices.map(([id, name]) =>
-      `<option value="${id}"${id === member?.id ? " selected" : ""}>${esc(name)}</option>`).join("")}</select></label>` : "";
+    const identity = detected && !personalIdentity.owner
+      ? `<p class="personal-profile" data-personal-identity="${detected.id}" title="${esc(teamChoice(detected))}"><span class="personal-profile-label">Compte Grist identifié · </span><strong>${esc(teamChoice(detected))}</strong></p>`
+      : choices.length ? `<label class="personal-profile"><span class="personal-profile-label">Collaborateur</span><select id="personalMember">${detected ? "" : `<option value="">${personalIdentity.owner ? "Choisir un collaborateur" : "Choisir mon nom"}</option>`}${choices.map(([id, name]) =>
+        `<option value="${id}"${id === member?.id ? " selected" : ""}>${esc(id === detected?.id ? "Moi · " + name : name)}</option>`).join("")}</select></label>` : "";
     const tabs = [["due", "Échéances"], ["projects", "Projets"], ["notes", "Réunions", "Réunions et points"], ["actions", "Actions"]];
     const heading = `<header class="personal-heading"><h1>Me concernant</h1>${identity}</header>`;
     if (!member) {
       personalPanel.innerHTML = `<div class="personal-content">${heading}<p>${choices.length ? "Choisissez votre nom pour afficher votre périmètre." : "Mappez une table Équipe contenant les collaborateurs pour utiliser cette vue."}</p></div>`;
       return;
     }
+    const previewing = personalIdentity.owner && member.id !== detected?.id;
+    const memberLabel = teamChoice(member);
     const visible = (kind, row) => !inactive(kind, row) && nativeMatch(kind, row);
     const groups = window.workspacePersonal.collect({
       data, visible, targets, actionAssociations,
@@ -2519,10 +2528,10 @@
     function card(entry, { due = false, nested = "" } = {}) {
       const { kind, row, direct, reason } = entry;
       const otherOwners = ownerOptions(kind, row).filter(([id]) => id !== "team:" + member.id).map(([, name]) => name);
-      const owner = (direct ? ["Vous", ...otherOwners] : otherOwners).join(" · ");
+      const owner = (direct ? [previewing ? memberLabel : "Vous", ...otherOwners] : otherOwners).join(" · ");
       const source = kind === "points" || kind === "actions" ? targets(kind, row, "NoteOrigine")[0] : null;
       const context = [
-        entry.context ? "Chemin de rattachement" : direct ? "Vous êtes responsable" : owner ? "Responsable · " + owner : "",
+        entry.context ? "Chemin de rattachement" : direct && !previewing ? "Vous êtes responsable" : owner ? "Responsable · " + owner : "",
         reason ? "Rattaché à " + describe(reason) : "",
         source ? "Issu de " + title("notes", source) : "",
       ].filter(Boolean);
@@ -2576,13 +2585,13 @@
         .filter(entry => validDate(dateFor(entry)) && !completed(entry.kind, entry.row) && norm(val(entry.kind, entry.row, "Statut")) !== "abandonne")
         .sort((a, b) => dateFor(a).localeCompare(dateFor(b)));
       const dueGroups = [
-        { id: "mine", short: "À moi", label: "À traiter par moi", entries: dated.filter(entry => entry.direct) },
-        { id: "scope", short: "Mon périmètre", label: "À suivre dans mon périmètre", entries: dated.filter(entry => !entry.direct) },
+        { id: "mine", short: previewing ? "Attribués" : "À moi", label: previewing ? "À traiter par " + memberLabel : "À traiter par moi", entries: dated.filter(entry => entry.direct) },
+        { id: "scope", short: previewing ? "Son périmètre" : "Mon périmètre", label: previewing ? "À suivre dans son périmètre" : "À suivre dans mon périmètre", entries: dated.filter(entry => !entry.direct) },
       ];
       body = `<div class="personal-due-tabs" role="group" aria-label="Périmètre des échéances">${dueGroups.map(({ id, short, entries }) =>
         `<button type="button" data-personal-due-tab="${id}" aria-pressed="${personalDueGroup === id}" aria-controls="personal-due-${id}">${short} · ${entries.length}</button>`).join("")}</div>
         <div class="personal-columns" data-active-due-group="${personalDueGroup}">${dueGroups.map(({ id, label, entries }) =>
-          `<section class="personal-group" id="personal-due-${id}" data-due-group="${id}"><h2>${label} · ${entries.length}</h2>${entries.map(entry => card(entry, { due: true })).join("") || empty}</section>`).join("")}</div>`;
+          `<section class="personal-group" id="personal-due-${id}" data-due-group="${id}"><h2>${esc(label)} · ${entries.length}</h2>${entries.map(entry => card(entry, { due: true })).join("") || empty}</section>`).join("")}</div>`;
     } else if (personalTab === "projects") {
       body = hierarchyCards();
     } else if (personalTab === "notes") {
@@ -2594,6 +2603,12 @@
   }
   personalPanel.addEventListener("change", event => {
     if (event.target.id !== "personalMember") return;
+    if (personalIdentity.owner) {
+      ownerSelectedMember = event.target.value;
+      renderPersonal();
+      $("personalMember")?.focus();
+      return;
+    }
     personalMember = event.target.value;
     try {
       const key = personalStorageKey();
@@ -2647,7 +2662,7 @@
     const refresh = refreshPersonalIdentity();
     render();
     await refresh;
-    if (personalActive && automaticPersonalMember !== null) render();
+    if (personalActive && (personalIdentity.id !== null || personalIdentity.owner)) render();
   });
 
   function render({ searchOnly = false } = {}) {
