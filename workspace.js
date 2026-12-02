@@ -2075,14 +2075,18 @@
     points: "Point de discussion",
   };
   const defaultKindNames = { ...kindLabels };
-  function pointMeetingContext(point) {
-    const note = targets("points", point, "NoteOrigine")[0];
-    if (!note) return "Réunion d’origine non renseignée";
-    const raw = dateText(val("notes", note, "Date"));
-    const date = /^\d{4}-\d{2}-\d{2}$/.test(raw)
-      ? raw.split("-").reverse().join("/")
-      : raw || "Date non renseignée";
-    return title("notes", note) + " · " + date;
+  function meetingOrigin(kind, row) {
+    const note = targets(kind, row, "NoteOrigine")[0] ||
+      (kind === "actions" && targets(kind, row, "PointOrigine").flatMap(point => targets("points", point, "NoteOrigine"))[0]);
+    if (note) return { id: note.id, title: title("notes", note), date: dateText(val("notes", note, "Date")), note };
+    return window.workspaceMeetingMetadata?.read(row) || null;
+  }
+  function meetingOriginDate(origin) {
+    return (/^\d{4}-\d{2}-\d{2}$/.test(origin.date) ? origin.date.split("-").reverse().join("/") : origin.date) ||
+      "Date non renseignée";
+  }
+  function meetingOriginLabel(origin) {
+    return origin ? (origin.title || "Réunion") + " · " + meetingOriginDate(origin) : "Réunion d’origine non renseignée";
   }
   function cardFacts(k, r, rich = true, showActionProjects = false) {
     const facts = [];
@@ -2163,12 +2167,9 @@
     return html;
   }
   function item(k, r, level = 0, rich = false, showActionProjects = false) {
-    const note = k === "points" ? targets("points", r, "NoteOrigine")[0] : null;
-    const context = note ? pointMeetingContext(r) : "";
-    const labelledContext = note
-      ? "Réunion : " + context.replace(" · ", " ; Date : ")
-      : "Réunion : non renseignée";
-    return `<button class="item ${rich ? "compact-card" : ""} level${level} ${selection?.k === k && selection.id === r.id ? "selected" : ""}" data-kind="${k}" data-id="${r.id}"><span class="item-kind">${kindLabels[k]}</span><strong>${esc(title(k, r))}</strong>${k === "points" ? `<small class="point-origin">${esc(labelledContext)}</small>` : ""}${archived(k, r) ? '<span class="badge">État : Archivé</span>' : ""}${transformed(k, r) ? '<span class="badge">État : Transformé</span>' : ""}${cardFacts(k, r, rich, showActionProjects)}</button>`;
+    const origin = k === "points" || k === "actions" ? meetingOrigin(k, r) : null;
+    const labelledContext = origin ? "Réunion : " + (origin.title || "Réunion") + " ; Date : " + meetingOriginDate(origin) : "Réunion : non renseignée";
+    return `<button class="item ${rich ? "compact-card" : ""} level${level} ${selection?.k === k && selection.id === r.id ? "selected" : ""}" data-kind="${k}" data-id="${r.id}"><span class="item-kind">${kindLabels[k]}</span><strong>${esc(title(k, r))}</strong>${k === "points" || origin ? `<small class="point-origin">${esc(labelledContext)}</small>` : ""}${archived(k, r) ? '<span class="badge">État : Archivé</span>' : ""}${transformed(k, r) ? '<span class="badge">État : Transformé</span>' : ""}${cardFacts(k, r, rich, showActionProjects)}</button>`;
   }
   function filterOptions() {
     scopeAllowed = new WeakMap();
@@ -2529,11 +2530,11 @@
       const { kind, row, direct, reason } = entry;
       const otherOwners = ownerOptions(kind, row).filter(([id]) => id !== "team:" + member.id).map(([, name]) => name);
       const owner = (direct ? [previewing ? memberLabel : "Vous", ...otherOwners] : otherOwners).join(" · ");
-      const source = kind === "points" || kind === "actions" ? targets(kind, row, "NoteOrigine")[0] : null;
+      const source = kind === "points" || kind === "actions" ? meetingOrigin(kind, row) : null;
       const context = [
         entry.context ? "Chemin de rattachement" : direct && !previewing ? "Vous êtes responsable" : owner ? "Responsable · " + owner : "",
         reason ? "Rattaché à " + describe(reason) : "",
-        source ? "Issu de " + title("notes", source) : "",
+        source ? "Issu de " + meetingOriginLabel(source) : "",
       ].filter(Boolean);
       const day = dateFor(entry);
       const late = due && day < today;
@@ -3614,8 +3615,9 @@
     };
     let html = historyToolbar(itemActions) +
       `<small>${esc(schemas[k].label)}</small><h2 data-slot="Titre">${esc(title(k, r))}</h2>`;
-    if (k === "points")
-      html += `<p class="point-origin">${esc(pointMeetingContext(r))}</p>`;
+    const origin = k === "points" || k === "actions" ? meetingOrigin(k, r) : null;
+    if (k === "points" || origin)
+      html += `<p class="point-origin">${esc(meetingOriginLabel(origin))}</p>`;
     if (!editable) {
       html +=
         `<p class="muted">${transformed(k, r) ? "Transformé" : "Archivé"} — conservé pour l’historique.</p>` +
@@ -3934,6 +3936,9 @@
         : "") +
       (!demo && mappingWasSaved && window.workspaceIdentity
         ? '<div class="actions"><button type="button" id="configureIdentity">Configurer l’identification dans Me concernant…</button></div>'
+        : "") +
+      (!demo && mappingWasSaved && window.workspaceMeetingMetadata
+        ? '<div class="actions"><button type="button" id="configureMeetingMetadata">Afficher le titre et la date via les points et actions…</button></div>'
         : "") +
       (!demo && mappingWasSaved && window.workspaceAccess
         ? '<div class="actions"><button type="button" id="configureAccess">Préparer ou activer les droits…</button></div>'
@@ -6450,7 +6455,41 @@
       identityCreate.disabled = success;
     }
   };
+  const meetingMetadataDialog = $("workspaceMeetingMetadata");
+  const meetingMetadataStatus = $("workspaceMeetingMetadataStatus");
+  const meetingMetadataCreate = $("workspaceMeetingMetadataCreate");
+  const meetingMetadataClose = $("workspaceMeetingMetadataClose");
+  meetingMetadataClose.onclick = () => meetingMetadataDialog.close();
+  meetingMetadataDialog.addEventListener("cancel", event => {
+    if (meetingMetadataClose.disabled) event.preventDefault();
+  });
+  meetingMetadataCreate.onclick = async () => {
+    if (editing || moving || mappingSaving) return;
+    meetingMetadataCreate.disabled = meetingMetadataClose.disabled = mappingSaving = true;
+    meetingMetadataStatus.textContent = "Vérification des colonnes et du mapping…";
+    try {
+      await refreshMetadata();
+      const plan = () => window.workspaceMeetingMetadata.plan(cfg, col, meta);
+      const actions = plan();
+      if (actions.length) {
+        await grist.docApi.applyUserActions(actions);
+        await load();
+        if (plan().length) throw Error("Grist n’a pas confirmé les colonnes.");
+      }
+      meetingMetadataStatus.textContent = "Les titres et les dates sont disponibles via les points et actions accessibles.";
+    } catch (error) {
+      meetingMetadataStatus.textContent = "Configuration à vérifier : " + error.message;
+    } finally {
+      meetingMetadataCreate.disabled = meetingMetadataClose.disabled = mappingSaving = false;
+    }
+  };
   $("mapping").onclick = async (e) => {
+    if (e.target.id === "configureMeetingMetadata") {
+      if (editing || moving || mappingSaving) return;
+      meetingMetadataStatus.textContent = "";
+      meetingMetadataDialog.showModal();
+      return;
+    }
     if (e.target.id === "configureIdentity") {
       if (editing || moving || mappingSaving) return;
       identityCreate.disabled = false;
@@ -6679,7 +6718,7 @@
   };
   window.createMeetingFollowup?.({
     data:()=>data, view:()=>view, config:cfg, column:col, value:val, display:displayValue,
-    values, targets, forwardedPoints, pointProjects, noteProjects, projectOf, title, fieldLabel, dateText, activityFor, activityLabel,
+    values, targets, forwardedPoints, pointProjects, noteProjects, projectOf, title, fieldLabel, dateText, activityFor, activityLabel, meetingOrigin,
     referenceText:refText, normalize:norm, archived, searchableSelect, selection:()=>selection,
     busy:()=>!!editing||moving, showArchived:()=>$("showArchived").checked,
     message, openRecord:(kind,id)=>selectRecord(kind,id,null),
@@ -6693,6 +6732,10 @@
         .map(label => ["external:" + label, label + " (externe)"]),
     ],
     title, display: (row, field) => displayValue("actions", row, field), activityFor, activityLabel,
+    origin: row => {
+      const origin = meetingOrigin("actions", row);
+      return origin ? meetingOriginLabel(origin) : "";
+    },
     date: row => dateText(val("actions", row, "DateFin")).replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1"),
     normalize: norm,
     archived: row => archived("actions", row),

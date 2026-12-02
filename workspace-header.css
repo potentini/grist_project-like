@@ -17,12 +17,15 @@
   gap: 4px;
 }
 .workspace-header > nav {
-  flex-basis: 100%;
+  flex: 1 1 0;
+  flex-wrap: nowrap;
   min-width: 0;
+  overflow-x: auto;
   padding: 0;
   margin: 0;
 }
-.workspace-header .workspace-commands { flex-basis: 100%; justify-content: flex-end; margin: 0; }
+.workspace-header > nav > * { flex: 0 0 auto; }
+.workspace-header .workspace-commands { flex: 0 0 auto; flex-wrap: nowrap; justify-content: flex-end; margin: 0 0 0 auto; }
 .workspace-header > nav :is(button,a,span), .workspace-header .workspace-commands button {
   display: inline-flex;
   align-items: center;
@@ -48,10 +51,5 @@
 }
 @media (max-width: 700px) {
   .workspace-header { padding-inline: 8px; }
-  .workspace-header > nav {
-    flex-wrap: nowrap;
-    max-width: 100%;
-    overflow-x: auto;
-  }
-  .workspace-header > nav > * { flex: 0 0 auto; }
+
 }

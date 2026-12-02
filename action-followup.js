@@ -43,13 +43,14 @@
         const owners = ctx.owners(row);
         const title = ctx.title("actions", row);
         const comment = ctx.display(row, "Commentaire");
+        const origin = ctx.origin(row);
         const state = ctx.display(row, "Statut");
         const due = ctx.date(row) || ctx.display(row, "Echeance");
         return {
-          row, title, comment, state, due, activity: activity(row), archived: ctx.archived(row),
+          row, title, comment, state, due, origin, activity: activity(row), archived: ctx.archived(row),
           projects: projects.length ? projects : [[none, "Sans projet"]],
           owners: owners.length ? owners : [[none, "Sans responsable"]],
-          text: ctx.normalize([title, ...projects.map(pair => pair[1]), ...owners.map(pair => pair[1]), state, due, comment].join(" ")),
+          text: ctx.normalize([title, ...projects.map(pair => pair[1]), ...owners.map(pair => pair[1]), state, due, comment, origin].join(" ")),
         };
       }).sort((a, b) => b.activity - a.activity || b.row.id - a.row.id);
     }
@@ -76,7 +77,7 @@
     function card(entry) {
       const owners = entry.owners.map(([, label]) => label).join(", ");
       const activity = ctx.activityLabel(entry.activity);
-      const metadata = [owners, entry.state, entry.due ? "Échéance " + entry.due : "", activity ? "Dernière activité " + activity : "", entry.archived ? "Archivée" : ""].filter(Boolean);
+      const metadata = [owners, entry.state, entry.origin ? "Réunion " + entry.origin : "", entry.due ? "Échéance " + entry.due : "", activity ? "Dernière activité " + activity : "", entry.archived ? "Archivée" : ""].filter(Boolean);
       return `<article class="followup-entry">
         <div class="followup-entry-heading">
           <h4>${esc(entry.title)}</h4>

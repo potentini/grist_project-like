@@ -435,3 +435,9 @@ Avec **Règles d’accès → Voir en tant que**, testez deux collaborateurs et 
 Dépliez une carte de **Me concernant** pour voir son responsable, ses niveaux supérieurs ainsi que son statut et son avancement quand ils sont renseignés. En mode **Édition**, les boutons **Statut** et **Avancement** permettent de modifier directement les champs mappés et modifiables. Sur téléphone, **À moi** et **Mon périmètre** alternent les deux listes d’échéances.
 
 En mode **Édition**, **Supprimer** ouvre la confirmation de suppression directement depuis une carte concernée. Le widget vérifie ses liens avant toute suppression.
+
+### Titres et dates des réunions dans le suivi
+
+Avec le compte propriétaire, enregistrez le mapping des réunions, des points et des actions, puis ouvrez **Mapping → Afficher le titre et la date via les points et actions… → Configurer dans Grist**. La formule ajoute aux points et actions le titre et la date de leur réunion d’origine. Ces informations sont visibles aux lecteurs des points et actions. Les notes générales, les participants et l’ouverture de la réunion restent soumis aux droits Grist.
+
+Dans **Notes et réunions → Suivi**, le mode **Réunions à accès limité** regroupe les points accessibles par réunion d’origine et utilise la date de la réunion pour les trier. Le suivi par projet tient également compte de ces titres et dates.

@@ -8,8 +8,8 @@
     <link rel="stylesheet" href="meeting-mentions.css?v=20261201-agenda" />
     <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
     <link rel="stylesheet" href="form-theme.css?v=20261117-shared-select" />
-    <link rel="stylesheet" href="meeting-followup.css?v=20261127-action-followup" />
-    <link rel="stylesheet" href="workspace-header.css?v=20261202-align-right" />
+    <link rel="stylesheet" href="meeting-followup.css?v=20261202-meeting-metadata" />
+    <link rel="stylesheet" href="workspace-header.css?v=20261202-inline-commands" />
   </head>
   <body>
     <header class="workspace-header">
@@ -86,6 +86,15 @@
       <div class="actions">
         <button id="workspaceIdentityCreate" type="button">Configurer dans Grist</button>
         <button id="workspaceIdentityClose" type="button">Fermer</button>
+      </div>
+    </dialog>
+    <dialog id="workspaceMeetingMetadata" aria-labelledby="workspaceMeetingMetadataTitle">
+      <h2 id="workspaceMeetingMetadataTitle">Partager le titre et la date des réunions</h2>
+      <p>Les personnes qui peuvent lire un point ou une action verront aussi le titre et la date de sa réunion d’origine. Elles garderont leurs droits actuels sur la réunion, ses notes et ses participants.</p>
+      <p id="workspaceMeetingMetadataStatus" role="status"></p>
+      <div class="actions">
+        <button id="workspaceMeetingMetadataCreate" type="button">Configurer dans Grist</button>
+        <button id="workspaceMeetingMetadataClose" type="button">Fermer</button>
       </div>
     </dialog>
     <div id="filterPanel">
@@ -276,8 +285,8 @@
       <button id="quickUpdateClose" type="button">Annuler</button>
     </dialog>
     <script src="hierarchy-sort.js?v=20261113-sorting"></script>
-    <script src="meeting-followup.js?v=20261201-followup-activity"></script>
-    <script src="action-followup.js?v=20261201-followup-activity"></script>
+    <script src="meeting-followup.js?v=20261202-meeting-metadata"></script>
+    <script src="action-followup.js?v=20261202-meeting-metadata"></script>
     <script src="local-note-drafts.js?v=20261125-release"></script>
     <script src="meeting-mentions.js?v=20261201-todo"></script>
     <script src="meeting-point-plan.js?v=20261201-hierarchy-nav"></script>
@@ -286,6 +295,7 @@
     <script src="workspace-access.js?v=20261201-todo"></script>
     <script src="personal-view.js?v=20261201-personal"></script>
     <script src="workspace-identity.js?v=20261202-owner-view"></script>
-    <script src="workspace.js?v=20261202-owner-view"></script>
+    <script src="meeting-metadata.js?v=20261202-meeting-metadata"></script>
+    <script src="workspace.js?v=20261202-meeting-metadata"></script>
   </body>
 </html>

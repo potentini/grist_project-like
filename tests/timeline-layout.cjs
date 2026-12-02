@@ -33,8 +33,8 @@ const fixture = require('./timeline-fixture.cjs');
         commands.getBoundingClientRect().right - commands.lastElementChild.getBoundingClientRect().right);
       const timelineHeaderBounds = await topBarBounds();
       assert.ok(Math.abs(await commandRightGap()) < 1);
-      assert.equal(timelineHeaderBounds[0][0], timelineHeaderBounds[1][0]);
-      assert.ok(timelineHeaderBounds[1][1] > timelineHeaderBounds[0][1]);
+      assert.equal(timelineHeaderBounds[0][1], timelineHeaderBounds[1][1]);
+      assert.ok(timelineHeaderBounds[1][0] > timelineHeaderBounds[0][0]);
       assert.equal(await page.locator('button[data-planning-mode=split]').getAttribute('aria-pressed'), 'true');
       assert.equal(await timeline.isVisible(), true);
       if (width > 700) {
