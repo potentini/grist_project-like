@@ -29,7 +29,10 @@ const fixture = require('./timeline-fixture.cjs');
         return [x - header.x, y - header.y, width, height].map(value => Math.round(value));
       }));
       const timelineHeader = (await topBar()).map(line => line.replace(/\s+/g, ''));
+      const commandRightGap = () => page.locator('.workspace-commands').evaluate(commands =>
+        commands.getBoundingClientRect().right - commands.lastElementChild.getBoundingClientRect().right);
       const timelineHeaderBounds = await topBarBounds();
+      assert.ok(Math.abs(await commandRightGap()) < 1);
       assert.equal(timelineHeaderBounds[0][0], timelineHeaderBounds[1][0]);
       assert.ok(timelineHeaderBounds[1][1] > timelineHeaderBounds[0][1]);
       assert.equal(await page.locator('button[data-planning-mode=split]').getAttribute('aria-pressed'), 'true');
@@ -166,6 +169,7 @@ const fixture = require('./timeline-fixture.cjs');
         assert.equal(new URL(page.url()).hash, '');
         assert.deepEqual((await topBar()).map(line => line.replace(/\s+/g, '')), timelineHeader);
         assert.deepEqual(await topBarBounds(), timelineHeaderBounds);
+        assert.ok(Math.abs(await commandRightGap()) < 1);
         assert.equal(await page.locator('.workspace-header').getByText('Projets, notes et actions').count(), 0);
       }
       assert.deepEqual(errors, []);

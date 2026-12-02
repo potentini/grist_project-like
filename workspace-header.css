@@ -22,7 +22,7 @@
   padding: 0;
   margin: 0;
 }
-.workspace-header .workspace-commands { flex-basis: 100%; justify-content: flex-start; margin: 0; }
+.workspace-header .workspace-commands { flex-basis: 100%; justify-content: flex-end; margin: 0; }
 .workspace-header > nav :is(button,a,span), .workspace-header .workspace-commands button {
   display: inline-flex;
   align-items: center;
