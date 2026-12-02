@@ -5964,7 +5964,7 @@
       $("timelineTitle").textContent =
         "Timeline — " + title("projects", project);
       $("timelineFrame").src =
-        "timeline.html?projectPopup=1&v=20261202-plain-status";
+        "timeline.html?projectPopup=1&v=20261202-transparent-labels";
       $("projectTimeline").showModal();
     },
     true,

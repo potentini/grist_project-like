@@ -143,6 +143,10 @@ const fixture = require('./timeline-fixture.cjs');
       assert.equal(shape.width, '14px');
       assert.equal(shape.height, '14px');
       assert.ok(Math.abs(shape.transform - Math.SQRT1_2) < .001);
+      const labelBackgrounds = await timeline.locator('.gantt-bar:has(.bar-progress) .bar-label.inside')
+        .evaluateAll(labels => labels.map(label => getComputedStyle(label).backgroundColor));
+      if (width === 1440) assert.ok(labelBackgrounds.length > 0);
+      assert.ok(labelBackgrounds.every(color => color === 'rgba(0, 0, 0, 0)'));
       const heights = await timeline.locator('.gantt-bar').evaluateAll(bars => bars.map(bar => getComputedStyle(bar).height));
       assert.ok(heights.length > 0);
       assert.deepEqual([...new Set(heights)], ['18px']);

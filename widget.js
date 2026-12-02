@@ -2265,7 +2265,6 @@
       bar.style.top = trackIndex * rowHeight + 8 + "px";
       const barColor=getColorForNode(node);
       bar.style.background = barColor;
-      bar.style.setProperty('--bar-color',barColor);
       bar.style.setProperty('--bar-text',textForBackground(barColor));
       if (node.statusInfo?.color && colorField === "status") bar.style.outline = "1px solid #536173";
       bar.dataset.nodeId = node.id;
