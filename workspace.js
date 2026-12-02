@@ -274,10 +274,6 @@
     const kids = node.kids.map(visibleDependentTree).filter(Boolean);
     return statusVisible(node.k, node.r) || kids.length ? { ...node, kids } : null;
   }
-  function statusBadge(info, label = info.label) {
-    const style = info.color ? ` style="background:${info.color};color:${statuses.ink(info.color)}"` : "";
-    return `<span class="shared-status-badge"${style}>${info.symbol ? `<span aria-hidden="true">${esc(info.symbol)}</span> ` : ""}${esc(label)}</span>`;
-  }
   function foldState(key) {
     return key.startsWith("left-") && treeSearch ? searchFolded : folded;
   }
@@ -2151,9 +2147,7 @@
       displayValue(k, r, "Echeance"),
       cfg(k).fieldLabels?.Echeance || "Échéance",
     );
-    const status = statusInfo(k, r);
-    if (status) facts.push(statusBadge(status));
-    else add("Statut", displayValue(k, r, "Statut"));
+    add("Statut", displayValue(k, r, "Statut"));
     add("Etat", displayValue(k, r, "Etat"));
     if (rich)
       for (const extra of cfg(k).extraFields || [])
@@ -2360,7 +2354,7 @@
     $("quickUpdateChoices").innerHTML = choices.map((v, i) => {
       const entry = catalog?.get(v);
       const current = field === "Avancement" ? progressPercent(k, row) === v : val(k, row, field) === v;
-      return `<button type="button" data-quick-choice="${i}" aria-pressed="${current}">${entry ? statusBadge(entry) : esc(field === "Avancement" ? v + " %" : v || "Non renseigné")}</button>`;
+      return `<button type="button" data-quick-choice="${i}" aria-pressed="${current}">${esc(entry?.label || (field === "Avancement" ? v + " %" : v || "Non renseigné"))}</button>`;
     }).join("");
     $("quickUpdateDialog").showModal();
   }
@@ -2583,10 +2577,7 @@
         ["Statut", displayValue(kind, row, statusField)],
         ["Avancement", progress == null ? "" : progressText(progress) + " %"],
       ].filter(([, value]) => value);
-      const properties = facts.length ? `<dl class="personal-facts">${facts.map(([label, value]) => {
-        const info = label === "Statut" ? statusInfo(kind, row) : null;
-        return `<div><dt>${esc(label)}</dt><dd>${info ? statusBadge(info) : esc(value)}</dd></div>`;
-      }).join("")}</dl>` : "";
+      const properties = facts.length ? `<dl class="personal-facts">${facts.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>` : "";
       const quick = editionEnabled && !demo ? [statusField, "Avancement"]
         .filter(field => quickFieldEditable(field, col(kind, field)))
         .map(field => `<button type="button" data-quick-field="${field}" data-quick-kind="${kind}" data-quick-id="${row.id}">${field === "Avancement" ? "Avancement" : "Statut"}</button>`).join("") : "";
@@ -5973,7 +5964,7 @@
       $("timelineTitle").textContent =
         "Timeline — " + title("projects", project);
       $("timelineFrame").src =
-        "timeline.html?projectPopup=1&v=20261202-status-catalog";
+        "timeline.html?projectPopup=1&v=20261202-plain-status";
       $("projectTimeline").showModal();
     },
     true,

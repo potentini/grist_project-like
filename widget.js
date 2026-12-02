@@ -2239,20 +2239,11 @@
         m.addEventListener("mouseleave", () => scheduleTooltipHide());
         attachMilestoneDrag(m);
         timelineGridEl.appendChild(m);
-        if (node.statusInfo?.symbol) {
-          const glyph = document.createElement("span");
-          glyph.className = "timeline-status-symbol milestone-status-symbol";
-          glyph.textContent = node.statusInfo.symbol;
-          glyph.title = node.statusInfo.label;
-          glyph.style.left = (x + 10) + "px";
-          glyph.style.top = centerY + "px";
-          timelineGridEl.append(glyph);
-        }
         if (labelsVisible && !hideLabel) {
           const label = document.createElement("span");
           label.className = `milestone-label level-${node.level}`;
           label.textContent = node.label;
-          label.style.left = (x + (node.statusInfo?.symbol ? 27 : 18)) + "px";
+          label.style.left = (x + 18) + "px";
           label.style.top = centerY + "px";
           timelineGridEl.appendChild(label);
         }
@@ -2276,15 +2267,6 @@
       bar.style.background = barColor;
       bar.style.setProperty('--bar-color',barColor);
       bar.style.setProperty('--bar-text',textForBackground(barColor));
-      if (node.statusInfo?.symbol) {
-        const glyph = document.createElement("span");
-        glyph.className = "timeline-status-symbol";
-        glyph.textContent = node.statusInfo.symbol;
-        glyph.title = node.statusInfo.label;
-        glyph.style.color = statuses.ink(barColor);
-        bar.classList.add("has-status-symbol");
-        bar.append(glyph);
-      }
       if (node.statusInfo?.color && colorField === "status") bar.style.outline = "1px solid #536173";
       bar.dataset.nodeId = node.id;
       bar.dataset.start = s.toISOString();

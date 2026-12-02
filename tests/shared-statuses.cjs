@@ -32,7 +32,9 @@ for (const [index, row] of model.data.actions.entries()) {
     const actions = page.locator("#list [data-kind=actions]");
     await actions.first().waitFor();
     assert.equal(await actions.count(), 1);
-    assert.match(await actions.first().locator(".shared-status-badge").innerText(), /‖ En attente/);
+    assert.match(await actions.first().innerText(), /Statut : En attente/);
+    assert.doesNotMatch(await actions.first().innerText(), /‖|✓|×/);
+    assert.equal(await actions.first().locator(".card-facts [style*=background]").count(), 0);
     await page.locator("#showClosed").check();
     assert.equal(await actions.count(), 3);
     await page.locator("#overdue").check();
@@ -42,7 +44,7 @@ for (const [index, row] of model.data.actions.entries()) {
     await page.locator("#editionButton").click();
     await page.locator('#list [data-quick-kind="actions"][data-quick-id="1"][data-quick-field="Statut"]').click();
     const choices = page.locator("#quickUpdateChoices");
-    assert.deepEqual(await choices.locator("button").allTextContents(), ["Non renseigné", "‖ En attente", "✓ Livré", "× Annulé"]);
+    assert.deepEqual(await choices.locator("button").allTextContents(), ["Non renseigné", "En attente", "Livré", "Annulé"]);
     await choices.getByRole("button", { name: "Livré", exact: true }).click();
     await actions.first().waitFor({ state: "detached" });
     assert.equal(await page.evaluate(() => writes.at(-1)[3].Statut), 5);
@@ -59,9 +61,8 @@ for (const [index, row] of model.data.actions.entries()) {
     assert.equal(await table.getByText("Tôt", { exact: true }).count(), 0);
     assert.equal(await table.getByText("Sans date", { exact: true }).count(), 0);
     await timeline.getByRole("button", { name: "Masquer les libellés" }).click();
-    const glyph = timeline.locator(".gantt-milestone + .timeline-status-symbol, .gantt-bar .timeline-status-symbol").first();
-    await glyph.waitFor();
-    assert.equal(await glyph.innerText(), "‖");
+    assert.equal(await timeline.locator(".timeline-status-symbol").count(), 0);
+    assert.doesNotMatch(await timeline.locator("#ganttContainer").innerText(), /‖|✓|×/);
     const statusTrack = timeline.locator(".gantt-milestone[data-node-id^='L3:src:Taches:1']").first();
     assert.equal(await statusTrack.evaluate(node => getComputedStyle(node).backgroundColor), "rgb(243, 212, 79)");
     await timeline.locator(".planning-display summary").click();
@@ -71,6 +72,6 @@ for (const [index, row] of model.data.actions.entries()) {
     await timeline.reload();
     await table.getByText("Livré", { exact: true }).first().waitFor();
     await timeline.close();
-    console.log("PASS shared status categories, palette and symbols, show/hide, overdue, quick reference write and timeline reload");
+    console.log("PASS shared status categories, plain labels and optional timeline colors, show/hide, overdue, quick reference write and timeline reload");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

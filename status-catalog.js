@@ -7,13 +7,12 @@ window.workspaceStatuses = (() => {
     const field = name => columns.find(column => [column.label, column.colId].some(value => key(value) === name))?.colId;
     const label = field("libelle"), category = field("categorie"), code = field("code");
     if (!label || !category || !code) return null;
-    const color = field("couleur"), order = field("ordre"), symbol = field("symbole");
+    const color = field("couleur"), order = field("ordre");
     return new Map(records.filter(row => Number(row.id) > 0 && String(row[label] || "").trim())
       .sort((a, b) => (Number(a[order]) || 0) - (Number(b[order]) || 0) || a.id - b.id)
       .map(row => [Number(row.id), {
         label: String(row[label]), category: classify(row[category]),
         color: /^#[0-9a-f]{6}$/i.test(row[color]) ? row[color] : "",
-        symbol: String(row[symbol] || "").trim().slice(0, 4),
       }]));
   }
   function classify(value) {
@@ -22,10 +21,5 @@ window.workspaceStatuses = (() => {
     if (["annule", "annulee", "abandonne", "abandonnee", "cancelled", "canceled"].includes(name)) return "cancelled";
     return "open";
   }
-  function ink(hex) {
-    const rgb = hex.slice(1).match(/../g).map(channel => parseInt(channel, 16) / 255)
-      .map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4);
-    return .2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2] > .179 ? "#000" : "#fff";
-  }
-  return { findTable, build, classify, ink };
+  return { findTable, build, classify };
 })();
