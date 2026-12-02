@@ -1458,3 +1458,22 @@ body.personal-view :is(.workspace-phone-tools, #filterPanel, #phoneSearch, main)
   .personal-columns { grid-template-columns: minmax(0, 1fr); }
   .personal-tabs button { min-height: 38px; }
 }
+.personal-facts { margin: 10px 0; padding: 8px 10px; border: 1px solid #dbe1eb; border-radius: 6px; }
+.personal-facts > div { display: grid; grid-template-columns: minmax(0, 8rem) minmax(0, 1fr); gap: 8px; padding: 3px 0; }
+.personal-facts dt { font-weight: 650; }
+.personal-facts dd { margin: 0; }
+.personal-card-actions, .personal-due-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.personal-card-actions { margin: 8px 0 2px; }
+.personal-due-tabs { display: none; margin-bottom: 10px; }
+.personal-due-tabs [aria-pressed="true"] { color: #3730a3; background: #edf1ff; border-color: #a7b3ed; }
+@media (max-width: 640px) {
+  .personal-due-tabs { display: flex; }
+  .personal-due-tabs button, .personal-card-actions button { min-height: 38px; }
+  .personal-columns[data-active-due-group="mine"] [data-due-group="scope"],
+  .personal-columns[data-active-due-group="scope"] [data-due-group="mine"] { display: none; }
+}
+body.phone-mode .personal-due-tabs { display: flex; }
+body.phone-mode .personal-columns { grid-template-columns: minmax(0, 1fr); }
+body.phone-mode .personal-columns[data-active-due-group="mine"] [data-due-group="scope"],
+body.phone-mode .personal-columns[data-active-due-group="scope"] [data-due-group="mine"] { display: none; }
+body.phone-mode :is(.personal-due-tabs, .personal-card-actions) button { min-height: 38px; }

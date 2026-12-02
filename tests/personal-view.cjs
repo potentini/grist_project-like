@@ -16,8 +16,10 @@ for (const [index, kind] of ["projects", "streams", "tasks", "notes", "actions"]
   model.data[kind].forEach(row => { row.Responsable = 102; });
 }
 Object.assign(model.data.projects[0], { Responsable: 101 });
-Object.assign(model.data.tasks[0], { DateFin: "2026-01-02" });
-Object.assign(model.data.tasks[1], { Responsable: 101, DateFin: "2026-12-29" });
+Object.assign(model.data.tasks[0], { DateFin: "2026-01-02", Avancement: 0.25, Statut: "En cours" });
+Object.assign(model.data.tasks[1], { Responsable: 101, DateFin: "2026-12-29", Statut: "À faire" });
+const taskProgress = model.meta.find(col => col.parentId === 3 && col.colId === "Avancement");
+if (!taskProgress) model.meta.push({ id: 2231, parentId: 3, table: "Taches", colId: "Avancement", label: "Avancement", type: "Numeric" });
 Object.assign(model.data.notes[1], { Participants: ["L", 101] });
 const participants = model.meta.find(col => col.parentId === 4 && col.colId === "Participants");
 participants.type = "RefList:Equipe";
@@ -35,9 +37,10 @@ model.identity = {
   const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--no-sandbox"] });
   try {
     const origin = new URL(process.env.TEST_ORIGIN || "http://127.0.0.1:8766/");
-    for (const width of [1440, 768, 390]) {
+    for (const [width, height] of [[1440, 900], [768, 900], [390, 900], [844, 390]]) {
       const touch = width !== 1440;
-      const page = await browser.newPage({ viewport: { width, height: 900 }, screen: { width, height: 900 }, hasTouch: touch, isMobile: width === 390 });
+      const phone = Math.min(width, height) < 600;
+      const page = await browser.newPage({ viewport: { width, height }, screen: { width, height }, hasTouch: touch, isMobile: phone });
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
       await page.route("https://docs.getgrist.com/**", route => route.fulfill({ body: "" }));
@@ -51,6 +54,33 @@ model.identity = {
       const panel = page.locator("#personalView");
       assert.match(await panel.locator(".personal-group").first().innerText(), /Tâche externe/);
       assert.match(await panel.locator(".personal-group").last().innerText(), /Léa/);
+      const mine = panel.locator('[data-due-group="mine"]');
+      const scope = panel.locator('[data-due-group="scope"]');
+      const scopedTask = scope.locator('[data-personal-kind="tasks"][data-personal-id="1"]');
+      assert.equal(await mine.isVisible(), true);
+      assert.equal(await scope.isVisible(), !phone);
+      if (phone) {
+        await panel.getByRole("button", { name: /Mon périmètre/ }).tap();
+        assert.equal(await mine.isVisible(), false);
+        assert.equal(await scope.isVisible(), true);
+        await panel.getByRole("button", { name: /À moi/ }).tap();
+      }
+      const ownTask = mine.locator('[data-personal-kind="tasks"][data-personal-id="2"]');
+      await ownTask.locator("summary").click();
+      assert.match(await ownTask.locator("dl").innerText(), /Responsable\s+Vous/);
+      assert.match(await ownTask.locator("dl").innerText(), /Projet externe.*Chantier externe/s);
+      if (phone) await panel.getByRole("button", { name: /Mon périmètre/ }).tap();
+      await scopedTask.locator("summary").click();
+      assert.match(await scopedTask.locator("dl").innerText(), /Léa.*25 %/s);
+      assert.equal(await scopedTask.locator("[data-quick-field]").count(), 0);
+      await page.locator("#editionButton").click();
+      await scopedTask.getByRole("button", { name: "Avancement", exact: true }).click();
+      await page.locator("#quickUpdateDialog").getByRole("button", { name: "50 %", exact: true }).click();
+      await scopedTask.locator("dl").getByText("50 %").waitFor();
+      await scopedTask.getByRole("button", { name: "Statut", exact: true }).click();
+      await page.locator("#quickUpdateDialog").getByRole("button", { name: "À faire", exact: true }).click();
+      await scopedTask.locator("dl").getByText("À faire", { exact: true }).waitFor();
+      assert.equal(await scopedTask.evaluate(card => card.open), true);
       await panel.getByRole("button", { name: "Projets", exact: true }).click();
       assert.equal(await panel.locator('[data-personal-kind="tasks"]').count(), 2);
       assert.match(await panel.locator('[data-personal-kind="projects"][data-personal-id="2"] > summary').innerText(), /Chemin de rattachement/);

@@ -2256,6 +2256,13 @@
       ? { k, r, kids }
       : null;
   }
+  function quickFieldSupported(field, column) {
+    return field === "Avancement" ? /^(Numeric|Int)$/.test(column?.type || "") :
+      ["Statut", "Etat"].includes(field) && /^(Text|Choice)$/.test(column?.type || "");
+  }
+  function quickFieldEditable(field, column) {
+    return quickFieldSupported(field, column) && !column.isFormula;
+  }
   function branch(node, context, parent = null) {
     if (!node) return "";
     const { k, r, kids } = node,
@@ -2277,8 +2284,7 @@
       ? `<button class="move-button" type="button" data-move-kind="${k}" data-move-id="${r.id}" aria-label="${moveLabel} ${esc(title(k, r))}" title="${moveLabel}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20 20 4M7 4h13v13"/></svg></button>`
       : "";
     const quickButtons = remove || move && transverse && (leftActions || context === "right-actions") ? `<div class="card-quick-actions">${move || '<button type="button" class="move-button" disabled aria-label="Déplacement non applicable" title="Ce niveau n’a pas de parent à réaffecter"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20 20 4M7 4h13v13"/></svg></button>'}${remove || (transverse ? '<span aria-hidden="true"></span>' : "")}${["Avancement", "Statut"].map((field) => {
-      const m = col(k, field), supported = field === "Avancement" ? /^(Numeric|Int)$/.test(m?.type || "") : /^(Text|Choice)$/.test(m?.type || "");
-      const enabled = supported && !m.isFormula;
+      const enabled = quickFieldEditable(field, col(k, field));
       return `<button type="button" class="card-quick-button" data-quick-field="${field}" data-quick-kind="${k}" data-quick-id="${r.id}" ${enabled ? "" : "disabled"} aria-label="Modifier ${field === "Statut" ? "le statut" : "l’avancement"} de ${esc(title(k, r))}" title="${field}${enabled ? "" : " : champ non mappé, calculé ou non modifiable"}">${field === "Avancement" ? '<span aria-hidden="true">%</span>' : '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 6h12M9 12h12M9 18h12M3 6h2M3 12h2M3 18h2"/></svg>'}</button>`;
     }).join("")}</div>` : move;
     return `<div class="tree-node" data-tree-kind="${k}" data-tree-id="${r.id}"><div class="tree-row" data-drop-kind="${k}" data-drop-id="${r.id}" ${movable && !hasMultipleParents(k, r) ? `draggable="${editionEnabled && !editing && !moving && !demo}" data-drag-kind="${k}" data-drag-id="${r.id}"` : ""}>${kids.length ? `<button class="fold" type="button" data-fold="${key}" aria-expanded="${open}" aria-label="${open ? "Plier" : "Déplier"} ${esc(title(k, r))}">${open ? "▾" : "▸"}</button>` : '<span class="fold-spacer"></span>'}${item(k, r, 0, context.startsWith("left-"), k === "actions" && context === "left-actions")}${quickButtons}</div>${kids.length ? `<div class="tree-children" ${open ? "" : "hidden"}>${kids.map((n) => branch(n, context, { k, r })).join("")}</div>` : ""}</div>`;
@@ -2287,15 +2293,15 @@
   function openQuickUpdate(k, id, field) {
     if (!editionEnabled || editing || moving || demo) return;
     const row = (data[k] || []).find(r => r.id === id), m = col(k, field);
-    if (!row || inactive(k, row) || !m || m.isFormula) return;
+    if (!row || inactive(k, row) || !quickFieldEditable(field, m)) return;
     let choices;
-    if (field === "Avancement" && /^(Numeric|Int)$/.test(m.type)) choices = [0, 25, 50, 75, 100];
-    else if (field === "Statut" && /^(Text|Choice)$/.test(m.type)) {
+    if (field === "Avancement") choices = [0, 25, 50, 75, 100];
+    else {
       if (m.type === "Choice") {
         try { choices = JSON.parse(m.widgetOptions || "{}").choices || []; } catch { choices = []; }
       } else choices = [...new Set((data[k] || []).map(r => val(k, r, field)).filter(Boolean))];
       choices = [...new Set(["", ...choices, val(k, row, field)])];
-    } else return;
+    }
     quickUpdate = { k, id, field, column: m.colId, before: structuredClone(val(k, row, field)), choices };
     $("quickUpdateTitle").textContent = field === "Avancement" ? "Modifier l’avancement" : "Modifier le statut";
     $("quickUpdateItem").textContent = title(k, row);
@@ -2318,15 +2324,14 @@
     try {
       await refreshMetadata();
       const m = col(q.k, q.field);
-      if (!m || m.colId !== q.column || m.isFormula ||
-          !(q.field === "Avancement" ? /^(Numeric|Int)$/.test(m.type) : /^(Text|Choice)$/.test(m.type)))
+      if (!quickFieldEditable(q.field, m) || m.colId !== q.column)
         throw Error("Le mapping ou la nature du champ a changé. Fermez puis rouvrez ce choix.");
       const fresh = rows(await grist.docApi.fetchTable(mappedTableId(q.k))).find(r => r.id === q.id);
       if (!fresh || inactive(q.k, fresh)) throw Error("Cet élément n’est plus actif.");
       if (JSON.stringify(val(q.k, fresh, q.field)) !== JSON.stringify(q.before))
         throw Error("La valeur a changé entre-temps. Fermez puis rouvrez ce choix.");
       const selected = q.choices[Number(button.dataset.quickChoice)];
-      if (q.field === "Statut" && m.type === "Choice" && selected && selected !== q.before &&
+      if (q.field !== "Avancement" && m.type === "Choice" && selected && selected !== q.before &&
           !(JSON.parse(m.widgetOptions || "{}").choices || []).includes(selected))
         throw Error("Ce statut n’est plus proposé par Grist.");
       const value = q.field === "Avancement" ? selected / (progressBaseOne(q.k) ? 100 : 1) : selected;
@@ -2379,6 +2384,7 @@
   }
   let personalActive = false, personalTab = "due", personalMember = "", personalDocumentId = "";
   const personalPanel = $("personalView");
+  let personalDueGroup = "mine";
   function personalStorageKey() {
     return personalDocumentId && JSON.stringify(["personalMember", personalDocumentId, cfg("team").tableRef || cfg("team").table]);
   }
@@ -2403,7 +2409,44 @@
       // The helper may be unavailable to a user with no matching account.
     }
   }
+  function personalParents(kind, row) {
+    const hierarchy = window.workspacePersonal.hierarchy;
+    const parents = new Map(hierarchy.map(tier => [tier, new Map()]));
+    function include(tier, record) {
+      const bucket = parents.get(tier);
+      if (bucket.has(record.id)) return;
+      bucket.set(record.id, record);
+      const field = hierarchyParentField[tier];
+      if (field) targets(tier, record, field).forEach(parent => include(links[tier][field], parent));
+    }
+    function visit(source, record) {
+      const field = hierarchyParentField[source];
+      if (field) {
+        targets(source, record, field).forEach(parent => include(links[source][field], parent));
+      } else if (source === "actions") {
+        const associations = actionAssociations(record);
+        if (associations.length) associations.forEach(([tier, parent]) => include(tier, parent));
+        else {
+          targets(source, record, "PointOrigine").forEach(point => visit("points", point));
+          targets(source, record, "NoteOrigine").forEach(note => visit("notes", note));
+        }
+      } else if (source === "notes" || source === "points") {
+        const projectField = source === "points" ? "Projets" : "Projet";
+        for (const link of [projectField, "Chantiers", "Taches"])
+          targets(source, record, link).forEach(parent => include(links[source][link], parent));
+        if (source === "points" && hierarchy.every(tier => !parents.get(tier).size))
+          targets(source, record, "NoteOrigine").forEach(note => visit("notes", note));
+      }
+    }
+    visit(kind, row);
+    return hierarchy.flatMap(tier => {
+      const labels = [...parents.get(tier).values()].map(parent => title(tier, parent));
+      return labels.length ? [[cfg(tier).label || { projects: "Projet", streams: "Chantier", tasks: "Tâche" }[tier], labels.join(" · ")]] : [];
+    });
+  }
   function renderPersonal() {
+    const openCards = new Set([...personalPanel.querySelectorAll(".personal-card[open]")].map(card =>
+      card.dataset.personalKind + ":" + card.dataset.personalId));
     const people = cfg("team").table ? tableRows(cfg("team").table) : [];
     const storageKey = personalStorageKey();
     let saved = "";
@@ -2452,7 +2495,8 @@
     const today = localToday();
     function card(entry, { due = false, nested = "" } = {}) {
       const { kind, row, direct, reason } = entry;
-      const owner = displayValue(kind, row, "Responsable");
+      const otherOwners = ownerOptions(kind, row).filter(([id]) => id !== "team:" + member.id).map(([, name]) => name);
+      const owner = (direct ? ["Vous", ...otherOwners] : otherOwners).join(" · ");
       const source = kind === "points" || kind === "actions" ? targets(kind, row, "NoteOrigine")[0] : null;
       const context = [
         entry.context ? "Chemin de rattachement" : direct ? "Vous êtes responsable" : owner ? "Responsable · " + owner : "",
@@ -2464,7 +2508,20 @@
       const date = validDate(day) ? `<time datetime="${day}"${late ? ' class="personal-late"' : ""}>${late ? "En retard · " : ""}${day.split("-").reverse().join("/")}</time>` : "";
       const content = displayValue(kind, row, kind === "actions" ? "Commentaire" : "Contenu");
       const links = kind === "notes" ? (meetingPoints.get(row.id) || []).map(point => card(point)).join("") : "";
-      return `<details class="personal-card" data-personal-kind="${kind}" data-personal-id="${row.id}"><summary>${date}<small>${esc(kindLabels[kind] || schemas[kind].label)}</small><strong>${esc(describe(entry))}</strong>${context.length ? `<p class="personal-context">${esc(context.join(" · "))}</p>` : ""}</summary>${content ? `<p>${esc(content)}</p>` : ""}${links}${nested}<button type="button" data-personal-open="${kind}" data-id="${row.id}">Ouvrir la fiche</button></details>`;
+      const progress = progressPercent(kind, row);
+      const statusField = kind === "notes" && !col(kind, "Statut") ? "Etat" : "Statut";
+      const facts = [
+        ["Responsable", owner || (col(kind, "Responsable") ? "Non renseigné" : "")],
+        ...personalParents(kind, row),
+        ["Statut", displayValue(kind, row, statusField)],
+        ["Avancement", progress == null ? "" : progressText(progress) + " %"],
+      ].filter(([, value]) => value);
+      const properties = facts.length ? `<dl class="personal-facts">${facts.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>` : "";
+      const quick = editionEnabled && !demo ? [statusField, "Avancement"]
+        .filter(field => quickFieldEditable(field, col(kind, field)))
+        .map(field => `<button type="button" data-quick-field="${field}" data-quick-kind="${kind}" data-quick-id="${row.id}">${field === "Avancement" ? "Avancement" : "Statut"}</button>`).join("") : "";
+      const open = openCards.has(kind + ":" + row.id) ? " open" : "";
+      return `<details${open} class="personal-card" data-personal-kind="${kind}" data-personal-id="${row.id}"><summary>${date}<small>${esc(kindLabels[kind] || schemas[kind].label)}</small><strong>${esc(describe(entry))}</strong>${context.length ? `<p class="personal-context">${esc(context.join(" · "))}</p>` : ""}</summary>${properties}${content ? `<p>${esc(content)}</p>` : ""}<div class="personal-card-actions">${quick}<button type="button" data-personal-open="${kind}" data-id="${row.id}">Ouvrir la fiche</button></div>${links}${nested}</details>`;
     }
     // Context rows can reveal an existing parent path without bringing in its other children.
     function hierarchyCards() {
@@ -2493,11 +2550,14 @@
       const dated = [...window.workspacePersonal.hierarchy.flatMap(kind => groups[kind]), ...groups.actions]
         .filter(entry => validDate(dateFor(entry)) && !completed(entry.kind, entry.row) && norm(val(entry.kind, entry.row, "Statut")) !== "abandonne")
         .sort((a, b) => dateFor(a).localeCompare(dateFor(b)));
-      body = `<div class="personal-columns">${[true, false].map(direct => {
-        const entries = dated.filter(entry => entry.direct === direct);
-        const label = direct ? "À traiter par moi" : "À suivre dans mon périmètre";
-        return `<section class="personal-group"><h2>${label} · ${entries.length}</h2>${entries.map(entry => card(entry, { due: true })).join("") || empty}</section>`;
-      }).join("")}</div>`;
+      const dueGroups = [
+        { id: "mine", short: "À moi", label: "À traiter par moi", entries: dated.filter(entry => entry.direct) },
+        { id: "scope", short: "Mon périmètre", label: "À suivre dans mon périmètre", entries: dated.filter(entry => !entry.direct) },
+      ];
+      body = `<div class="personal-due-tabs" role="group" aria-label="Périmètre des échéances">${dueGroups.map(({ id, short, entries }) =>
+        `<button type="button" data-personal-due-tab="${id}" aria-pressed="${personalDueGroup === id}" aria-controls="personal-due-${id}">${short} · ${entries.length}</button>`).join("")}</div>
+        <div class="personal-columns" data-active-due-group="${personalDueGroup}">${dueGroups.map(({ id, label, entries }) =>
+          `<section class="personal-group" id="personal-due-${id}" data-due-group="${id}"><h2>${label} · ${entries.length}</h2>${entries.map(entry => card(entry, { due: true })).join("") || empty}</section>`).join("")}</div>`;
     } else if (personalTab === "projects") {
       body = hierarchyCards();
     } else if (personalTab === "notes") {
@@ -2518,6 +2578,19 @@
     $("personalMember")?.focus();
   });
   personalPanel.addEventListener("click", event => {
+    const group = event.target.closest("[data-personal-due-tab]");
+    if (group) {
+      personalDueGroup = group.dataset.personalDueTab;
+      personalPanel.querySelector(".personal-columns").dataset.activeDueGroup = personalDueGroup;
+      for (const button of personalPanel.querySelectorAll("[data-personal-due-tab]"))
+        button.setAttribute("aria-pressed", String(button === group));
+      return;
+    }
+    const quick = event.target.closest("[data-quick-field]");
+    if (quick) {
+      openQuickUpdate(quick.dataset.quickKind, Number(quick.dataset.quickId), quick.dataset.quickField);
+      return;
+    }
     const tab = event.target.closest("[data-personal-tab]");
     if (tab) {
       personalTab = tab.dataset.personalTab;
