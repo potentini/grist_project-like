@@ -20,7 +20,6 @@
 .followup-dialog .followup-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 8px 12px; flex: 0 0 auto; }
 .followup-dialog label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; min-width: 0; margin: 0; }
 .followup-dialog .followup-target { flex: 1 1 220px; }
-.followup-dialog .followup-target[hidden] { display: none; }
 .followup-dialog .followup-search { flex: 1 1 180px; }
 .followup-dialog .followup-archived { flex-direction: row; align-items: center; padding-bottom: 8px; }
 .followup-dialog .followup-archived input { margin: 0; }

@@ -32,7 +32,7 @@ assert.equal(read({ Suivi_ReunionRepere: "invalid" }), null);
   model.data.points = [
     entry(1, 21, "Comité du 21", "2026-11-21"),
     entry(2, 26, "Comité du 26", "2026-11-26"),
-    entry(3, 26, "Comité du 26", "2026-11-26"),
+    { ...entry(3, 26, "Comité du 26", "2026-11-26"), Projets: ["L"], Chantiers: ["L"], Taches: ["L"] },
   ];
   model.data.actions[0].Suivi_ReunionRepere = JSON.stringify([26, "Comité du 26", "2026-11-26"]);
   const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:8766/";
@@ -46,15 +46,22 @@ assert.equal(read({ Suivi_ReunionRepere: "invalid" }), null);
     await page.locator("[data-meeting-followup]").click();
     const modal = page.locator("#meetingFollowup");
     const headings = () => modal.locator(".followup-meeting h4").allTextContents();
-    assert.equal(await page.locator("#meetingFollowupMode").inputValue(), "shared");
+    const mode = page.locator("#meetingFollowupMode");
+    const project = page.locator("#meetingFollowupTarget");
+    assert.equal(await mode.inputValue(), "project");
+    assert.deepEqual(await mode.locator("option").allTextContents(), ["Projet", "Instance"]);
+    assert.equal(await project.inputValue(), "all");
     assert.deepEqual(await headings(), ["26/11/2026 — Comité du 26", "21/11/2026 — Comité du 21"]);
     assert.equal(await modal.getByRole("button", { name: "Ouvrir la réunion" }).count(), 0);
     assert.equal(await modal.locator(".followup-entry").count(), 3);
     await page.locator("#meetingFollowupOrder").selectOption("asc");
     assert.deepEqual(await headings(), ["21/11/2026 — Comité du 21", "26/11/2026 — Comité du 26"]);
-    await page.locator("#meetingFollowupMode").selectOption("project");
-    await page.locator("#meetingFollowupTarget").selectOption("1");
+    await project.selectOption("none");
+    assert.deepEqual(await headings(), ["26/11/2026 — Comité du 26"]);
+    assert.equal(await modal.locator(".followup-entry").count(), 1);
+    await project.selectOption("1");
     assert.equal((await headings()).length, 2);
+    assert.equal(await modal.locator(".followup-entry").count(), 2);
     await page.locator("#meetingFollowupSearch").fill("Comité du 26");
     assert.deepEqual(await headings(), ["26/11/2026 — Comité du 26"]);
     await modal.getByRole("button", { name: "Ouvrir le point" }).first().click();

@@ -98,7 +98,9 @@ async function setup({fixture,refs}) {
       assert.ok(bounds.scroll<=bounds.width,JSON.stringify({width,refs,colorScheme,bounds}));
       if(phone){assert.equal(bounds.width,bounds.iw);assert.equal(bounds.height,bounds.ih);}
       if(process.env.FOLLOWUP_SCREENSHOT && !phone && !refs && colorScheme==='light')await page.screenshot({path:process.env.FOLLOWUP_SCREENSHOT});
-      assert.equal(await page.locator('#meetingFollowupMode').inputValue(),'instance');
+      assert.equal(await page.locator('#meetingFollowupMode').inputValue(),'project');
+      assert.equal(await page.locator('#meetingFollowupTarget').inputValue(),'all');
+      await page.locator('#meetingFollowupMode').selectOption('instance');
       await popup.getByRole('heading',{name:'Projet Alpha',exact:true}).first().waitFor();
       await popup.getByRole('heading',{name:'Projet Bêta',exact:true}).first().waitFor();
       await popup.getByRole('heading',{name:'Sans projet / Notes générales',exact:true}).waitFor();

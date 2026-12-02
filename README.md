@@ -408,14 +408,14 @@ Après un rechargement ou une fermeture, rouvrir le même élément en édition 
 
 Vérification : `node tests/local-note-drafts.cjs` (serveur local sur 8766). Le module `local-note-drafts.js` ne réalise aucune écriture Grist.
 
-### Consultation par instance ou projet
+### Consultation par projet ou instance
 
 Le bouton **Suivi**, uniquement dans la barre de la liste **Notes et réunions**, ouvre une popup de consultation. Aucun champ supplémentaire ni changement de table n’est nécessaire.
 
 À l’enregistrement d’un rattachement direct d’une note, d’un point ou d’une action, le widget complète les parents qu’il peut retrouver dans les colonnes modifiables déjà mappées. Une liste de références reçoit tous les parents de la tâche ou du chantier. Une référence simple vide est remplie lorsqu’un seul parent est possible. Le suivi par projet déduit aussi les parents des rattachements existants en lecture, y compris si certaines colonnes parentes sont vides.
 
-- **Par instance** : choisir une instance (texte, choix ou référence Grist), puis lire les réunions par dernière activité, avec leurs points regroupés par projet à l’intérieur de chaque réunion. Les notes générales sans projet ont leur propre groupe. « Sans instance » permet de retrouver les réunions ponctuelles.
-- **Par projet** : retrouver les notes directement associées au projet et les points qui le concernent, avec leur réunion source, sa date, son instance, ses participants et son état. Une réunion peut être retrouvée uniquement via un point ; son contenu général n’est pas présenté comme une note de ce projet s’il n’y est pas lui-même rattaché. Le bouton d’ouverture donne accès à la réunion complète.
+- **Par projet**, sélectionné à l’ouverture, présente les notes associées au projet et les points qui le concernent. **Tous les projets** inclut les points et notes sans rattachement. Chaque réunion affiche son titre et sa date lorsqu’ils sont disponibles. Les détails et l’ouverture de la réunion suivent les droits Grist.
+- **Par instance**, choisissez une instance (texte, choix ou référence Grist), puis consultez ses réunions par dernière activité et les points regroupés par projet. **Sans instance** permet de retrouver les réunions ponctuelles.
 - Les liens des points vers des chantiers ou tâches sont remontés vers leurs projets. Un point ayant ses propres rattachements les conserve ; un point sans rattachement peut hériter du contexte de sa réunion, avec une mention explicite.
 - Les choix Instance et Projet proposent une recherche. La recherche des échanges, l’ordre et l’inclusion des archivés sont propres à la popup. Les réunions et, dans chaque groupe, leurs points sont triés par dernière activité, heure comprise. Le menu **Activité** inverse l’ordre. Le tri utilise le dernier horodatage de création ou de modification disponible dans Grist, par exemple **Created at** ou **Last updated at**. Sans horodatage, le suivi utilise la date de réunion pour les réunions et l’identifiant de ligne pour les points. Les points sans réunion retrouvée peuvent être consultés par leur propre projet.
 - Les compteurs portent sur les réunions et points distincts, même lorsqu’un élément lié à plusieurs projets apparaît dans plusieurs groupes. **Ouvrir la réunion / le point** utilise la navigation existante. Fermer conserve la sélection et le défilement de la liste et du détail.
@@ -440,4 +440,4 @@ En mode **Édition**, **Supprimer** ouvre la confirmation de suppression directe
 
 Avec le compte propriétaire, enregistrez le mapping des réunions, des points et des actions, puis ouvrez **Mapping → Afficher le titre et la date via les points et actions… → Configurer dans Grist**. La formule ajoute aux points et actions le titre et la date de leur réunion d’origine. Ces informations sont visibles aux lecteurs des points et actions. Les notes générales, les participants et l’ouverture de la réunion restent soumis aux droits Grist.
 
-Dans **Notes et réunions → Suivi**, le mode **Réunions à accès limité** regroupe les points accessibles par réunion d’origine et utilise la date de la réunion pour les trier. Le suivi par projet tient également compte de ces titres et dates.
+Dans **Notes et réunions → Suivi**, **Projet** est sélectionné à l’ouverture. Choisissez **Tous les projets** pour retrouver aussi les points accessibles sans projet. Ils restent regroupés par réunion d’origine, avec son titre et sa date, même lorsque son compte rendu est protégé. Le suivi par **Instance** reste disponible.

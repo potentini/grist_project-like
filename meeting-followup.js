@@ -11,7 +11,7 @@
       <div class="followup-header"><h2 id="meetingFollowupTitle">Suivi des notes et réunions</h2><button id="meetingFollowupClose" type="button">Fermer</button></div>
       <p class="followup-hint">Ce suivi utilise ses propres critères ; les filtres de la liste ne s’y appliquent pas.</p>
       <div class="followup-controls">
-        <label>Suivi par<select id="meetingFollowupMode"><option value="instance">Instance</option><option value="project">Projet</option><option value="shared" hidden>Réunions à accès limité</option></select></label>
+        <label>Suivi par<select id="meetingFollowupMode"><option value="project">Projet</option><option value="instance">Instance</option></select></label>
         <label class="followup-target"><span id="meetingFollowupTargetLabel">Instance</span><select id="meetingFollowupTarget"></select></label>
         <label class="followup-search">Rechercher<input id="meetingFollowupSearch" type="search" placeholder="Dans les échanges…" /></label>
         <label>Activité<select id="meetingFollowupOrder"><option value="desc">Plus récente d’abord</option><option value="asc">Plus ancienne d’abord</option></select></label>
@@ -45,10 +45,6 @@
     }
     const pointOrigin = point => ctx.meetingOrigin('points',point);
     const sourceNote = point => pointOrigin(point)?.note || null;
-    const isShared = point => {
-      const origin=pointOrigin(point);
-      return origin && !origin.note;
-    };
     function explicitPointLinks(point) {
       return ['Projets','Chantiers','Taches'].some(f=>ctx.values(ctx.value('points',point,f)).some(v=>v!==0 && String(v??'').trim()));
     }
@@ -92,7 +88,6 @@
     }
     function populateTarget(preferred) {
       const choices=new Map();
-      target.closest('label').hidden=mode.value==='shared';
       if(mode.value==='instance') {
         let without=false;
         for(const note of notes()) {
@@ -101,10 +96,12 @@
           values.forEach(instance=>choices.set(instance.key,instance.label));
         }
         if(without)choices.set('none','Sans instance');
-      } else if(mode.value==='project') {
+      } else {
         for(const project of ctx.data().projects||[])choices.set(String(project.id),ctx.title('projects',project));
+        choices.set('none','Sans projet');
       }
       const sorted=[...choices].sort((a,b)=>a[0]==='none'?1:b[0]==='none'?-1:a[1].localeCompare(b[1],'fr',{numeric:true}));
+      if(mode.value==='project') sorted.unshift(['all','Tous les projets']);
       target.innerHTML=sorted.map(([key,label])=>`<option value="${esc(key)}">${esc(label)}</option>`).join('');
       if(preferred && choices.has(String(preferred)))target.value=String(preferred);
       $('TargetLabel').textContent=mode.value==='instance'?'Instance':'Projet';
@@ -134,7 +131,7 @@
       const meetingActivity=ctx.activityFor('notes'), pointActivity=ctx.activityFor('points');
       let selected=entries().filter(entry=> mode.value==='instance'
         ? entry.note && (target.value==='none' ? !instances(entry.note).length : instances(entry.note).some(i=>i.key===target.value))
-        : mode.value==='shared' ? !!entry.origin : entry.projects.some(project=>String(project.id)===target.value));
+        : target.value==='all' || (target.value==='none' ? !entry.projects.length : entry.projects.some(project=>String(project.id)===target.value)));
       const query=ctx.normalize(search.value);
       if(query)selected=selected.filter(entry=>ctx.normalize([
         ctx.title(entry.kind,entry.row),entry.content,entry.decision,entry.note?ctx.title('notes',entry.note):entry.origin?.title,dateInfo(entry.note,entry.origin).label,
@@ -152,7 +149,10 @@
         if(entry.kind==='points')entry.activity=pointActivity(entry.row);
         const meeting=meetings.get(noteKey);
         meeting.entries.push(entry);
-        const keys=mode.value==='instance' ? entry.projects.length?entry.projects.map(p=>[String(p.id),ctx.title('projects',p)]):[['none','Sans projet / Notes générales']] : [['project',null]];
+        const groupByProject=mode.value==='instance' || target.value==='all';
+        const keys=!groupByProject ? [['project',null]] : entry.projects.length
+          ? entry.projects.map(project=>[String(project.id),ctx.title('projects',project)])
+          : [['none','Sans projet / Notes générales']];
         for(const [key,label] of keys) {
           if(!meeting.groups.has(key))meeting.groups.set(key,{label,entries:[]});
           meeting.groups.get(key).entries.push(entry);
@@ -201,16 +201,12 @@
       returnScroll=['list','detail'].map(id=>[id,document.getElementById(id).scrollTop]);
       navigating=false;search.value='';order.value='desc';includeArchived.checked=ctx.showArchived();
       const selected=ctx.selection(), row=(ctx.data()[selected?.k]||[]).find(r=>r.id===selected?.id);
-      const note=selected?.k==='notes'?row:selected?.k==='points'&&row?sourceNote(row):null;
-      const currentInstance=note&&instances(note)[0];
       const project=row&&ctx.projectOf(selected.k,row);
       const canInstance=!!ctx.config('notes').fields?.Instance;
       mode.querySelector('[value=instance]').disabled=!canInstance;
       dialog.querySelector('.followup-hint').textContent='Ce suivi utilise ses propres critères ; les filtres de la liste ne s’y appliquent pas.' + (canInstance?'':' Le champ Instance n’est pas mappé : seul le suivi par projet est disponible.');
-      const shared=points().some(isShared);
-      mode.querySelector('[value=shared]').hidden=!shared;
-      mode.value=shared && !notes().length ? 'shared' : canInstance&&(currentInstance||!project)?'instance':'project';
-      populateTarget(mode.value==='instance'?currentInstance?.key:project?.id);
+      mode.value='project';
+      populateTarget(project?.id);
       dialog.showModal();
       mode.focus();
     }
