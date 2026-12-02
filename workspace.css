@@ -1434,12 +1434,15 @@ body.phone-mode .workspace-phone-tools {
   padding: 6px 9px;
 }
 body.personal-view :is(.workspace-phone-tools, #filterPanel, #phoneSearch, main) { display: none; }
-#personalView { flex: 1 1 0; min-height: 0; overflow: auto; padding: 18px 16px; }
+#personalView { flex: 1 1 0; min-height: 0; overflow: auto; padding: 8px 16px 20px; }
 .personal-content { max-width: 1056px; margin: auto; }
-.personal-heading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
-.personal-heading h1 { margin: 0; }
+.personal-heading { align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid #dbe1eb; border-radius: 8px; }
+.personal-heading h1 { margin: 0; font-size: 1.15rem; white-space: nowrap; }
+.personal-profile { min-width: 0; margin: 0; text-align: end; }
+.personal-profile select { max-width: 100%; }
 .personal-heading label { display: grid; gap: 4px; }
-.personal-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 16px 0; }
+.personal-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 8px 0; }
+.personal-tabs button { padding: 6px 10px; min-height: 34px; }
 .personal-tabs [aria-pressed="true"] { color: #3730a3; background: #edf1ff; border-color: #a7b3ed; }
 .personal-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .personal-group { background: #edf2f9; padding: 12px; border: 1px solid #dbe1eb; border-radius: 10px; }
@@ -1453,11 +1456,6 @@ body.personal-view :is(.workspace-phone-tools, #filterPanel, #phoneSearch, main)
 .personal-card time { float: inline-end; margin-inline-start: 10px; }
 .personal-card .personal-late { color: #a23031; }
 .personal-card ul { padding-inline-start: 20px; }
-@media (max-width: 640px) {
-  #personalView { padding: 12px 8px; }
-  .personal-columns { grid-template-columns: minmax(0, 1fr); }
-  .personal-tabs button { min-height: 38px; }
-}
 .personal-facts { margin: 10px 0; padding: 8px 10px; border: 1px solid #dbe1eb; border-radius: 6px; }
 .personal-facts > div { display: grid; grid-template-columns: minmax(0, 8rem) minmax(0, 1fr); gap: 8px; padding: 3px 0; }
 .personal-facts dt { font-weight: 650; }
@@ -1466,14 +1464,26 @@ body.personal-view :is(.workspace-phone-tools, #filterPanel, #phoneSearch, main)
 .personal-card-actions { margin: 8px 0 2px; }
 .personal-due-tabs { display: none; margin-bottom: 10px; }
 .personal-due-tabs [aria-pressed="true"] { color: #3730a3; background: #edf1ff; border-color: #a7b3ed; }
-@media (max-width: 640px) {
-  .personal-due-tabs { display: flex; }
-  .personal-due-tabs button, .personal-card-actions button { min-height: 38px; }
+.personal-delete { color: #b91c1c; border-color: #fecaca; }
+.personal-delete:hover, .personal-delete:focus-visible { background: #fee2e2; }
+@media (max-width: 640px), (max-width: 1000px) and (max-height: 599px) and (pointer: coarse) {
+  #personalView { padding: 6px 8px; }
+  .personal-heading { flex-wrap: nowrap; padding: 4px 8px; min-height: 34px; }
+  .personal-heading h1 { font-size: 1rem; }
+  .personal-profile { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .86rem; }
+  .personal-profile-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .personal-profile select { padding: 4px; }
+  .personal-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; margin: 4px 0 6px; border-bottom: 1px solid #dbe1eb; }
+  .personal-tabs button { min-height: 36px; border: 0; border-bottom: 2px solid transparent; border-radius: 5px 5px 0 0; padding: 4px 0; font-size: .88rem; white-space: nowrap; }
+  .personal-tabs [aria-pressed="true"] { border-bottom-color: #4338ca; }
+  .personal-tab-extra { display: none; }
+  .personal-due-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; margin-bottom: 6px; padding: 2px; background: #edf1f7; border-radius: 7px; }
+  .personal-due-tabs button { min-height: 34px; padding: 3px 4px; border-color: transparent; background: transparent; }
+  .personal-due-tabs [aria-pressed="true"] { background: #fff; border-color: #a7b3ed; }
+  .personal-card-actions button { min-height: 38px; }
+  .personal-columns { grid-template-columns: minmax(0, 1fr); }
+  .personal-group { padding: 6px; }
+  .personal-group h2 { display: none; }
   .personal-columns[data-active-due-group="mine"] [data-due-group="scope"],
   .personal-columns[data-active-due-group="scope"] [data-due-group="mine"] { display: none; }
 }
-body.phone-mode .personal-due-tabs { display: flex; }
-body.phone-mode .personal-columns { grid-template-columns: minmax(0, 1fr); }
-body.phone-mode .personal-columns[data-active-due-group="mine"] [data-due-group="scope"],
-body.phone-mode .personal-columns[data-active-due-group="scope"] [data-due-group="mine"] { display: none; }
-body.phone-mode :is(.personal-due-tabs, .personal-card-actions) button { min-height: 38px; }

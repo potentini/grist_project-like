@@ -37,7 +37,7 @@ model.identity = {
   const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--no-sandbox"] });
   try {
     const origin = new URL(process.env.TEST_ORIGIN || "http://127.0.0.1:8766/");
-    for (const [width, height] of [[1440, 900], [768, 900], [390, 900], [844, 390]]) {
+    for (const [width, height] of [[1440, 900], [768, 900], [320, 740], [390, 900], [844, 390]]) {
       const touch = width !== 1440;
       const phone = Math.min(width, height) < 600;
       const page = await browser.newPage({ viewport: { width, height }, screen: { width, height }, hasTouch: touch, isMobile: phone });
@@ -54,6 +54,14 @@ model.identity = {
       const panel = page.locator("#personalView");
       assert.match(await panel.locator(".personal-group").first().innerText(), /Tâche externe/);
       assert.match(await panel.locator(".personal-group").last().innerText(), /Léa/);
+      const personalTabs = panel.locator(".personal-tabs button");
+      assert.equal(await personalTabs.count(), 4);
+      const positions = await personalTabs.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().top));
+      assert.equal(new Set(positions).size, 1);
+      const lastTab = await personalTabs.last().boundingBox();
+      assert.ok(lastTab.x + lastTab.width <= width);
+      assert.equal(await panel.locator(".personal-tab-extra").isVisible(), !phone);
+      if (phone) assert.ok((await panel.locator(".personal-heading").boundingBox()).height <= 42);
       const mine = panel.locator('[data-due-group="mine"]');
       const scope = panel.locator('[data-due-group="scope"]');
       const scopedTask = scope.locator('[data-personal-kind="tasks"][data-personal-id="1"]');
@@ -90,6 +98,22 @@ model.identity = {
       assert.equal(await panel.locator('[data-personal-kind="notes"][data-personal-id="2"]').count(), 0);
       await panel.getByRole("button", { name: "Actions", exact: true }).click();
       assert.match(await panel.locator('[data-personal-id="99"] > summary').innerText(), /Action issue du Codir.*Issu de Autre réunion/s);
+      const standalone = panel.locator('[data-personal-kind="actions"][data-personal-id="99"]');
+      await standalone.locator("summary").click();
+      await standalone.getByRole("button", { name: "Supprimer", exact: true }).click();
+      await page.locator("#removalPreview").getByText("Action issue du Codir", { exact: true }).waitFor();
+      assert.equal(await page.locator("#removalConfirm").isChecked(), false);
+      await page.locator("#removalSubmit").click();
+      assert.equal(await page.locator("#removalDialog").isVisible(), true);
+      if (width === 1440) {
+        await page.locator("#removalConfirm").check();
+        await page.locator("#removalSubmit").click();
+        await standalone.waitFor({ state: "detached" });
+        assert.ok(await page.evaluate(() => writes.some(([op, table, id]) => op === "RemoveRecord" && table === "Actions" && id === 99)));
+      } else {
+        await page.locator("#removalCancel").click();
+        assert.equal(await standalone.isVisible(), true);
+      }
       const classicLabels = await navigation.allTextContents();
       await navigation.getByText("Table / Timeline", { exact: true }).click();
       await navigation.getByText("Me concernant", { exact: true }).waitFor();

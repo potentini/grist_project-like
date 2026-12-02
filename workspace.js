@@ -2454,10 +2454,10 @@
     const detected = people.find(row => row.id === automaticPersonalMember);
     const member = detected || people.find(row => String(row.id) === (storageKey ? saved : personalMember));
     const choices = people.map(row => [row.id, teamChoice(row)]).sort((a, b) => a[1].localeCompare(b[1], "fr"));
-    const identity = detected ? `<p data-personal-identity="${detected.id}">Compte Grist identifié · <strong>${esc(teamChoice(detected))}</strong></p>` :
-      choices.length ? `<label>Collaborateur<select id="personalMember"><option value="">Choisir mon nom</option>${choices.map(([id, name]) =>
+    const identity = detected ? `<p class="personal-profile" data-personal-identity="${detected.id}" title="${esc(teamChoice(detected))}"><span class="personal-profile-label">Compte Grist identifié · </span><strong>${esc(teamChoice(detected))}</strong></p>` :
+      choices.length ? `<label class="personal-profile"><span class="personal-profile-label">Collaborateur</span><select id="personalMember"><option value="">Choisir mon nom</option>${choices.map(([id, name]) =>
       `<option value="${id}"${id === member?.id ? " selected" : ""}>${esc(name)}</option>`).join("")}</select></label>` : "";
-    const tabs = [["due", "Échéances"], ["projects", "Projets"], ["notes", "Réunions et points"], ["actions", "Actions"]];
+    const tabs = [["due", "Échéances"], ["projects", "Projets"], ["notes", "Réunions", "Réunions et points"], ["actions", "Actions"]];
     const heading = `<header class="personal-heading"><h1>Me concernant</h1>${identity}</header>`;
     if (!member) {
       personalPanel.innerHTML = `<div class="personal-content">${heading}<p>${choices.length ? "Choisissez votre nom pour afficher votre périmètre." : "Mappez une table Équipe contenant les collaborateurs pour utiliser cette vue."}</p></div>`;
@@ -2520,8 +2520,10 @@
       const quick = editionEnabled && !demo ? [statusField, "Avancement"]
         .filter(field => quickFieldEditable(field, col(kind, field)))
         .map(field => `<button type="button" data-quick-field="${field}" data-quick-kind="${kind}" data-quick-id="${row.id}">${field === "Avancement" ? "Avancement" : "Statut"}</button>`).join("") : "";
+      const remove = editionEnabled && !demo && !entry.context
+        ? `<button type="button" class="personal-delete" data-removal="delete" data-removal-kind="${kind}" data-removal-id="${row.id}">Supprimer</button>` : "";
       const open = openCards.has(kind + ":" + row.id) ? " open" : "";
-      return `<details${open} class="personal-card" data-personal-kind="${kind}" data-personal-id="${row.id}"><summary>${date}<small>${esc(kindLabels[kind] || schemas[kind].label)}</small><strong>${esc(describe(entry))}</strong>${context.length ? `<p class="personal-context">${esc(context.join(" · "))}</p>` : ""}</summary>${properties}${content ? `<p>${esc(content)}</p>` : ""}<div class="personal-card-actions">${quick}<button type="button" data-personal-open="${kind}" data-id="${row.id}">Ouvrir la fiche</button></div>${links}${nested}</details>`;
+      return `<details${open} class="personal-card" data-personal-kind="${kind}" data-personal-id="${row.id}"><summary>${date}<small>${esc(kindLabels[kind] || schemas[kind].label)}</small><strong>${esc(describe(entry))}</strong>${context.length ? `<p class="personal-context">${esc(context.join(" · "))}</p>` : ""}</summary>${properties}${content ? `<p>${esc(content)}</p>` : ""}<div class="personal-card-actions">${quick}<button type="button" data-personal-open="${kind}" data-id="${row.id}">Ouvrir la fiche</button>${remove}</div>${links}${nested}</details>`;
     }
     // Context rows can reveal an existing parent path without bringing in its other children.
     function hierarchyCards() {
@@ -2564,8 +2566,8 @@
       body = [...groups.notes, ...groups.points.filter(point => !covered.has(point.row.id))]
         .map(entry => card(entry)).join("");
     } else body = groups.actions.map(entry => card(entry)).join("");
-    personalPanel.innerHTML = `<div class="personal-content">${heading}<div class="personal-tabs" role="group" aria-label="Rubriques personnelles">${tabs.map(([id, label]) =>
-      `<button type="button" data-personal-tab="${id}" aria-pressed="${personalTab === id}">${label}</button>`).join("")}</div>${body || empty}</div>`;
+    personalPanel.innerHTML = `<div class="personal-content">${heading}<div class="personal-tabs" role="group" aria-label="Rubriques personnelles">${tabs.map(([id, label, fullLabel]) =>
+      `<button type="button" data-personal-tab="${id}" aria-pressed="${personalTab === id}"${fullLabel ? ` aria-label="${fullLabel}" title="${fullLabel}"` : ""}>${label}${fullLabel ? '<span class="personal-tab-extra"> et points</span>' : ""}</button>`).join("")}</div>${body || empty}</div>`;
   }
   personalPanel.addEventListener("change", event => {
     if (event.target.id !== "personalMember") return;
@@ -2589,6 +2591,11 @@
     const quick = event.target.closest("[data-quick-field]");
     if (quick) {
       openQuickUpdate(quick.dataset.quickKind, Number(quick.dataset.quickId), quick.dataset.quickField);
+      return;
+    }
+    const remove = event.target.closest("[data-removal]");
+    if (remove) {
+      openRemoval(remove.dataset.removalKind, Number(remove.dataset.removalId), "delete");
       return;
     }
     const tab = event.target.closest("[data-personal-tab]");

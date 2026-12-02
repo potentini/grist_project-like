@@ -71,6 +71,13 @@ function setup(fixture) {
           Object.assign(columns.find(c=>c.table===table&&c.colId===id),fields);
           retValues.push(null);continue;
         }
+        if (op === 'RemoveRecord') {
+          const index = rows.findIndex(row => row.id === id);
+          if (index < 0) throw Error('Ligne disparue');
+          rows.splice(index, 1);
+          retValues.push(null);
+          continue;
+        }
         for(const column of Object.keys(fields)){
           const m=columns.find(c=>c.table===table&&c.colId===column);
           if(!m||m.isFormula)throw Error('Colonne absente ou calculée : '+column);
