@@ -18,7 +18,7 @@ window.MeetingMentions = (() => {
     const inlineMentions = new Map(), futureDrafts = new Map();
     let nextFutureId = -1;
     let pointBaseRefs = copy(ctx.initialRefs || []);
-    let timer, trigger = null, active = 0, options = [], proposal = null, composing = false;
+    let timer, trigger = null, active = 0, options = [], proposal = null, composing = false, todoOwnerObserver;
     const listeners = [], observed = new WeakSet(), controlsBeforeLock = new Map();
     const root = document.createElement('section');
     root.className = 'meeting-mentions';
@@ -36,7 +36,7 @@ window.MeetingMentions = (() => {
       ? ' Tapez # pour reporter un point ou préparer une séance à venir.'
       : ' Tapez # pour reporter un point vers une réunion existante.';
     if (ctx.kind === 'notes') hint.textContent += ctx.todo
-      ? ' Tapez !todo pour préparer une action. Cliquez sur une mention pour la modifier.'
+      ? ' Tapez !todo pour préparer une action. Touchez ou cliquez sur son marqueur pour choisir le responsable et la date de fin.'
       : ' Pour utiliser !todo, mappez les champs Actions.Titre et Actions.NoteOrigine.';
     const notice = document.createElement('p');
     notice.className = 'mention-message'; notice.setAttribute('role', 'status');
@@ -54,8 +54,9 @@ window.MeetingMentions = (() => {
           content.setSelectionRange(p.start + link.start, p.start + link.start);
           showMenu(content, null, true);
         } else {
-          const text = p.value.slice(p.start, p.end);
-          content.setRangeText((text && !/\s$/.test(text) ? ' ' : '') + '!todo', p.end, p.end, 'end');
+          const bounds = lineBounds(p.value, p.caret);
+          const text = p.value.slice(bounds.start, bounds.end);
+          content.setRangeText((text && !/\s$/.test(text) ? ' ' : '') + '!todo', bounds.end, bounds.end, 'end');
           content.dispatchEvent(new Event('input', { bubbles: true }));
           showMenu(content, null);
         }
@@ -91,6 +92,8 @@ window.MeetingMentions = (() => {
     function closeMenu() {
       clearTimeout(timer);
       timer = null;
+      todoOwnerObserver?.disconnect();
+      todoOwnerObserver = null;
       if (menu.hidePopover && menu.matches(':popover-open')) menu.hidePopover();
       menu.hidden = true;
       if (trigger?.textarea) {
@@ -118,6 +121,24 @@ window.MeetingMentions = (() => {
         else if (match.index >= caret) { end = match.index; break; }
       }
       return { value, caret, start, end };
+    }
+    function lineBounds(text, offset) {
+      const start = text.slice(0, offset).lastIndexOf('\n') + 1;
+      const end = text.indexOf('\n', offset);
+      return { start, end: end < 0 ? text.length : end };
+    }
+    function titleAt(text, offset) {
+      const { start, end } = lineBounds(text, offset);
+      const line = extract(text.slice(start, end)).text.trim();
+      return (line || extract(text).text.trim().split('\n')[0]).slice(0, 120);
+    }
+    function todoLabel(todo) {
+      const owner = todo.owner ? ctx.todo.owners?.find(person => person.id === todo.owner)?.label || 'Responsable indisponible'
+        : ctx.todo.ownerDefault ? 'Moi' : '';
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(todo.date)
+        ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(todo.date + 'T00:00:00Z'))
+        : '';
+      return ['Action', owner, day].filter(Boolean).join(' · ');
     }
     function token(text) {
       const todo = ctx.todo && text.match(/(?:^|[\s().:,;])(!)(todo)$/i);
@@ -164,6 +185,16 @@ window.MeetingMentions = (() => {
       if (!current && (query.startsWith('[') || query.includes(']'))) { closeMenu(); return; }
       const at = current ? current.start : p.caret - query.length - 1;
       trigger = { textarea, block, ...p, at, caret: current ? current.end : p.caret, marker, current };
+      if (current?.todo) {
+        clearTimeout(timer);
+        timer = null;
+        menu.hidden = false;
+        textarea.setAttribute('aria-controls', menu.id);
+        textarea.setAttribute('aria-expanded', 'true');
+        if (menu.showPopover && !menu.matches(':popover-open')) menu.showPopover();
+        editTodo(trigger);
+        return;
+      }
       const forwarding = marker === '#';
       const todo = marker === '!';
       const today = forwarding ? ctx.today() : '';
@@ -189,8 +220,7 @@ window.MeetingMentions = (() => {
       });
       if (todo) {
         const existing = mentionsIn(p.value.slice(p.start, p.end)).some(mention => mention.todo);
-        if (current || !existing) options.push({ todo: true, label: current ? 'Modifier l’action' : 'Créer une action' });
-        if (current) options.push({ remove: true, label: 'Retirer cette mention' });
+        if (!existing) options.push({ todo: true, label: 'Créer une action' });
       } else if (current) options.unshift({ remove: true, label: 'Retirer cette mention' }, { search: true, label: 'Rechercher un autre choix…' });
       else if (!forwarding && ctx.kind !== 'actions') options.push({ ref: null, label: ctx.kind === 'notes' && !block
         ? 'Créer un point sans rattachement' : 'Ne pas ajouter de rattachement' });
@@ -320,39 +350,67 @@ window.MeetingMentions = (() => {
       select.focus();
     }
     function editTodo(t) {
+      todoOwnerObserver?.disconnect();
+      todoOwnerObserver = null;
       const todo = t.current.todo;
-      const panel = document.createElement('div'); panel.className = 'mention-future';
+      const panel = document.createElement('div'); panel.className = 'mention-future mention-todo';
       const field = (label, control) => {
         const wrapper = document.createElement('label'); wrapper.textContent = label;
         wrapper.append(control); panel.append(wrapper);
       };
-      const title = document.createElement('input'); title.type = 'text'; title.value = todo.title;
+      const title = document.createElement('input'); title.type = 'text';
+      const currentTitle = todo.autoTitle ? titleAt(t.value.slice(t.start, t.end), t.at - t.start) : todo.title;
+      title.value = currentTitle;
       field('Titre de l’action', title);
       const owner = document.createElement('select');
+      const defaultOwner = ctx.todo.ownerDefault ? 'Moi (compte Grist)' : 'Valeur par défaut Grist';
       if (ctx.todo.owners) {
-        owner.add(new Option(ctx.todo.ownerDefault ? 'Moi (compte Grist)' : 'Valeur par défaut Grist', ''));
+        owner.add(new Option(defaultOwner, ''));
         for (const person of ctx.todo.owners) owner.add(new Option(person.label, person.id));
         if (todo.owner && !ctx.todo.owners.some(person => person.id === todo.owner)) owner.add(new Option('Responsable indisponible', todo.owner));
         owner.value = todo.owner || '';
         field('Responsable', owner);
       }
       const date = document.createElement('input'); date.type = 'date'; date.value = todo.date;
-      if (ctx.todo.date) field('Échéance', date);
+      if (ctx.todo.date) {
+        field('Date de fin', date);
+        const dates = document.createElement('div'); dates.className = 'mention-todo-buttons';
+        for (const [label, offset] of [['Aujourd’hui', 0], ['Demain', 1], ['Dans une semaine', 7]]) {
+          const button = document.createElement('button'); button.type = 'button'; button.textContent = label;
+          button.onclick = () => {
+            const day = new Date(ctx.today() + 'T00:00:00Z');
+            day.setUTCDate(day.getUTCDate() + offset);
+            date.value = day.toISOString().slice(0, 10);
+          };
+          dates.append(button);
+        }
+        panel.append(dates);
+      }
       const apply = document.createElement('button'); apply.type = 'button'; apply.textContent = 'Appliquer au brouillon';
       const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Annuler';
+      const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Retirer cette mention';
       const close = () => { closeMenu(); t.textarea.focus(); };
       cancel.onclick = close;
+      remove.onclick = () => { if (t.textarea.value === t.value) replaceMention(t, ''); else close(); };
       apply.onclick = () => {
+        if (t.textarea.value !== t.value) { close(); return; }
+        if (!date.reportValidity()) return;
         const link = inlineMentions.get(t.current.text);
-        Object.assign(link.todo, { title: title.value.trim(), owner: Number(owner.value) || null, date: date.value });
-        touched = true; notify(); close();
+        const newTitle = title.value.trim();
+        Object.assign(link.todo, { title: newTitle, autoTitle: !newTitle || !!todo.autoTitle && newTitle === currentTitle,
+          owner: ctx.todo.owners ? Number(owner.value) || null : todo.owner, date: ctx.todo.date ? date.value : todo.date });
+        replaceMention(t, mentionText('!', todoLabel(link.todo), link));
       };
       panel.onkeydown = event => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
-        if (event.key === 'Enter' && event.target instanceof HTMLInputElement) { event.preventDefault(); apply.click(); }
+        if (event.key === 'Enter' && (event.target === title || event.target === date)) { event.preventDefault(); apply.click(); }
       };
-      panel.append(apply, cancel);
+      const actions = document.createElement('div'); actions.className = 'mention-todo-buttons';
+      actions.append(apply, cancel, remove);
+      panel.append(actions);
       menu.replaceChildren(panel); menu.setAttribute('role', 'dialog'); menu.setAttribute('aria-label', 'Modifier l’action');
+      if (ctx.todo.owners && ctx.searchableSelect)
+        todoOwnerObserver = ctx.searchableSelect(owner, { label: 'Responsable', listId: menu.id + '-owner', emptyLabel: defaultOwner });
       t.textarea.removeAttribute('aria-activedescendant');
       positionMenu(); title.focus();
     }
@@ -364,10 +422,9 @@ window.MeetingMentions = (() => {
       if (option.todo) {
         const p = paragraph(t.textarea);
         if (p.value !== t.value || !t.current && p.caret !== t.caret) { showMenu(t.textarea, t.block, !!t.current); return; }
-        if (t.current) { editTodo(t); return; }
-        const firstLine = extract(t.value.slice(t.start, t.at) + t.value.slice(t.caret, t.end)).text.trim().split('\n')[0];
-        const todo = { id: crypto.randomUUID(), title: firstLine.slice(0, 120), owner: null, date: '' };
-        replaceMention(t, mentionText('!', 'Action', { todo }) + (!/^[\s.,;:!?)]/.test(t.value.slice(t.caret)) ? ' ' : ''));
+        const clean = t.value.slice(t.start, t.at) + t.value.slice(t.caret, t.end);
+        const todo = { id: crypto.randomUUID(), title: titleAt(clean, t.at - t.start), autoTitle: true, owner: null, date: '' };
+        replaceMention(t, mentionText('!', todoLabel(todo), { todo }) + (!/^[\s.,;:!?)]/.test(t.value.slice(t.caret)) ? ' ' : ''));
         return;
       }
       const { ref, destination, candidate } = option;
@@ -427,7 +484,7 @@ window.MeetingMentions = (() => {
       const preview = document.createElement('p'); preview.className = 'mention-paragraph'; preview.textContent = p.cleanParagraph;
       const label = document.createElement('label'); label.textContent = 'Titre du point';
       const title = document.createElement('input'); title.type = 'text';
-      title.value = extract(p.cleanParagraph).text.trim().split('\n')[0].slice(0, 120) || (p.ref ? refLabel(p.ref) : 'Nouveau point');
+      title.value = titleAt(p.cleanParagraph, (p.at ?? p.caret) - p.start) || (p.ref ? refLabel(p.ref) : 'Nouveau point');
       label.append(title);
       const target = document.createElement('p');
       target.textContent = p.ref ? refLabel(p.ref) : 'Sans rattachement au suivi — lié à cette réunion';
@@ -598,6 +655,7 @@ window.MeetingMentions = (() => {
       let clean = '', cursor = 0;
       for (const mention of mentions) {
         clean += text.slice(cursor, mention.start);
+        if (mention.end === text.length || text[mention.end] === '\n') clean = clean.replace(/[ \t]+$/, '');
         // Remove the second separator space when a mention sits between words.
         cursor = mention.end + Number(/[ \t]$/.test(clean) && text[mention.end] === ' ');
       }
@@ -613,14 +671,14 @@ window.MeetingMentions = (() => {
     }
     function materialize() {
       const todos = new Map();
-      const addTodos = (parsed, pointUid = null) => {
-        for (const { todo } of parsed.mentions) if (todo && !todos.has(todo.id))
-          todos.set(todo.id, { ...todo, body: parsed.text.trim(), pointUid });
+      const addTodos = (raw, parsed, pointUid = null) => {
+        for (const { todo, start } of parsed.mentions) if (todo && !todos.has(todo.id))
+          todos.set(todo.id, { ...todo, title: todo.autoTitle ? titleAt(raw, start) : todo.title, body: parsed.text.trim(), pointUid });
       };
       const preparedBlocks = blocks.map(block => {
         const parsed = extract(block.content);
         if (parsed.mentions.some(mention => mention.todo))
-          for (const part of block.content.split(/\n[ \t]*\n(?:[ \t]*\n)*/)) addTodos(extract(part), block.uid);
+          for (const part of block.content.split(/\n[ \t]*\n(?:[ \t]*\n)*/)) addTodos(part, extract(part), block.uid);
         return parsed.mentions.length ? applyMentions({ ...block, content: parsed.text.trim() }, parsed.mentions) : block;
       });
       const parts = content.value.split(/(\n[ \t]*\n(?:[ \t]*\n)*)/);
@@ -629,12 +687,12 @@ window.MeetingMentions = (() => {
         const parsed = extract(parts[i]);
         if (!parsed.mentions.length) { remaining.push({ i, value: parts[i] }); continue; }
         const text = parsed.text.trim();
-        const point = parsed.mentions.some(mention => mention.ref || mention.destination);
+        const point = parsed.mentions.find(mention => mention.ref || mention.destination);
         const uid = 'inline:' + i;
-        addTodos(parsed, point ? uid : null);
+        addTodos(parts[i], parsed, point ? uid : null);
         if (!point || parsed.mentions.some(mention => mention.todo)) remaining.push({ i, value: parsed.text });
         if (point) preparedBlocks.push(applyMentions({
-          uid, id: null, title: text.split('\n')[0].slice(0, 120) || 'Nouveau point',
+          uid, id: null, title: titleAt(parts[i], point.start) || 'Nouveau point',
           content: text, decision: '', refs: [], base: null, lockedRefs: [],
         }, parsed.mentions));
       }
@@ -706,7 +764,7 @@ window.MeetingMentions = (() => {
           typeof draft.label === 'string' && typeof draft.title === 'string'))) return false;
       const validDestination = id => Number.isInteger(id) && (id > 0 || future?.some(draft => draft.id === id));
       const validTodo = todo => !!ctx.todo && state.todoSchema === ctx.todo.schema && typeof todo.id === 'string' &&
-        typeof todo.title === 'string' && typeof todo.date === 'string' && (todo.owner === null || Number.isInteger(todo.owner) && todo.owner > 0);
+        typeof todo.title === 'string' && typeof todo.date === 'string' && (todo.autoTitle === undefined || typeof todo.autoTitle === 'boolean') && (todo.owner === null || Number.isInteger(todo.owner) && todo.owner > 0);
       return !!state && state.version === 1 && state.schema === ctx.schema && Array.isArray(state.blocks) &&
         (state.inlineMentions === undefined || Array.isArray(state.inlineMentions) && state.inlineMentions.every(entry =>
           Array.isArray(entry) && typeof entry[0] === 'string' && entry[1] &&

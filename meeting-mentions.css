@@ -62,3 +62,6 @@ body.phone-mode .meeting-mentions input, body.phone-mode .meeting-mentions texta
 }
 .mention-forward-summary p { margin: 4px 0; font-size: 12px; }
 .mention-forward-summary > div { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; margin-top: 6px; }
+.mention-todo .reference-options { position: static; max-height: 120px; }
+.mention-todo-buttons { display: flex; flex-wrap: wrap; gap: 5px; }
+.mention-todo-buttons button { width: auto; border-color: #ccd5e2; padding: 5px 8px; }

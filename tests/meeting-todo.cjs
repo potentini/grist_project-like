@@ -63,12 +63,17 @@ const { make, setup } = require('./mentions-fixture.cjs');
       const notes = page.locator('#editForm [name=Contenu]');
       const todo = page.getByRole('option', { name: 'Créer une action', exact: true });
       await selectNote(1);
-      await notes.fill('Relancer le prestataire !todo');
+      await notes.fill('Contexte du devis.\nRelancer le prestataire !todo');
       await todo.waitFor();
       if (phone) await todo.tap(); else await notes.press('Enter');
-      assert.match(await notes.inputValue(), /!\[Action\]/);
+      assert.match(await notes.inputValue(), /!\[Action · Moi\]/);
       assert.equal(await notes.evaluate(el => document.activeElement === el), true);
       if (phone) {
+        await page.getByRole('button', { name: 'Créer une action depuis le paragraphe' }).tap();
+        const controls = page.getByRole('dialog', { name: 'Modifier l’action' });
+        await controls.getByRole('button', { name: 'Aujourd’hui', exact: true }).tap();
+        assert.match(await controls.getByLabel('Date de fin').inputValue(), /^\d{4}-\d{2}-\d{2}$/);
+        await controls.getByRole('button', { name: 'Annuler', exact: true }).tap();
         const keep = await notes.inputValue();
         await notes.fill(keep + '\n\nÀ annuler !todo');
         await todo.tap();
@@ -76,22 +81,35 @@ const { make, setup } = require('./mentions-fixture.cjs');
       }
 
       if (width === 1440) {
-        await notes.fill(await notes.inputValue() + '\n\nConfirmer le calendrier @hceres');
+        await notes.fill(await notes.inputValue() + '\n\nRappel général.\nConfirmer le calendrier @hceres');
         await page.getByRole('option', { name: /Projets — Auto-évaluation/ }).click();
-        await notes.fill((await notes.inputValue()).trimEnd() + ' !todo');
+        await notes.fill((await notes.inputValue()).trimEnd() + '\nPrévenir la direction !todo');
         await todo.click();
-        const draftText = await notes.inputValue();
+        const beforeSettings = await notes.inputValue();
         await notes.evaluate(el => {
           const at = el.value.lastIndexOf('![') + 2;
           el.setSelectionRange(at, at);
           el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         });
-        await page.getByRole('option', { name: 'Modifier l’action', exact: true }).click();
         const details = page.getByRole('dialog', { name: 'Modifier l’action' });
+        assert.equal(await details.getByLabel('Titre de l’action').inputValue(), 'Prévenir la direction');
         await details.getByLabel('Titre de l’action').fill('Confirmer avec la direction');
-        await details.getByLabel('Responsable').selectOption('10');
-        await details.getByLabel('Échéance').fill('2099-12-02');
+        const owner = details.getByRole('combobox', { name: 'Responsable' });
+        assert.equal(await owner.inputValue(), 'Moi (compte Grist)');
+        await owner.fill('Lou');
+        await details.getByRole('option', { name: 'Lou', exact: true }).click();
+        const dueDate = details.getByLabel('Date de fin');
+        await details.getByRole('button', { name: 'Aujourd’hui', exact: true }).click();
+        const today = Date.parse(await dueDate.inputValue());
+        for (const [label, offset] of [['Demain', 1], ['Dans une semaine', 7]]) {
+          await details.getByRole('button', { name: label, exact: true }).click();
+          assert.equal(Date.parse(await dueDate.inputValue()), today + offset * 86400000);
+        }
+        await dueDate.fill('2099-12-02');
         await details.getByRole('button', { name: 'Appliquer au brouillon' }).click();
+        const draftText = await notes.inputValue();
+        assert.notEqual(draftText, beforeSettings);
+        assert.match(draftText, /!\[Action · Lou · 2 déc\.\]/);
         await notes.fill((await notes.inputValue()).trimEnd() + ' #Codir');
         await page.getByRole('option', { name: 'Instance à venir…', exact: true }).click();
         await page.getByRole('button', { name: 'Préparer une nouvelle séance…' }).click();
@@ -101,6 +119,7 @@ const { make, setup } = require('./mentions-fixture.cjs');
         await selectNote(1);
         await page.getByRole('button', { name: 'Reprendre le brouillon' }).click();
         assert.equal((await notes.inputValue()).match(/!\[Action/g).length, 2);
+        assert.match(await notes.inputValue(), /!\[Action · Lou · 2 déc\.\]/);
         assert.equal(await page.evaluate(() => writes.length), 0);
         await page.evaluate(() => { window.loseAck = true; });
       }
@@ -115,7 +134,7 @@ const { make, setup } = require('./mentions-fixture.cjs');
       assert.equal(first.Responsable, 9);
       assert.equal(first.NoteOrigine, 1);
       assert.equal(first.PointOrigine, undefined);
-      assert.equal(first.Commentaire, 'Relancer le prestataire');
+      assert.equal(first.Commentaire, 'Contexte du devis.\nRelancer le prestataire');
       assert.match(data.notes[0].Contenu, /Relancer le prestataire/);
       assert.doesNotMatch(data.notes[0].Contenu, /!\[/);
       if (phone) assert.equal(data.actions.some(action => action.Titre === 'À annuler'), false);
@@ -125,6 +144,8 @@ const { make, setup } = require('./mentions-fixture.cjs');
         assert.equal(second.Responsable, 10);
         assert.equal(second.NoteOrigine, 1);
         assert.equal(second.PointOrigine, 2);
+        assert.equal(data.points.find(point => point.id === second.PointOrigine).Titre, 'Confirmer le calendrier');
+        assert.equal(second.Commentaire, 'Rappel général.\nConfirmer le calendrier\nPrévenir la direction');
         assert.equal(second.DateFin, Date.parse('2099-12-02') / 1000);
         assert.equal(data.actions.filter(action => action.Titre === first.Titre).length, 1);
         assert.deepEqual(data.notes.at(-1).ParticipantsInternes, ['L', 9]);

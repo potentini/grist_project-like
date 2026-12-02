@@ -4196,7 +4196,7 @@
       note.id, new Set(values(val("notes", note, "PointsReportes")).map(Number)),
     ]));
     const composer = MeetingMentions.create({ kind: k, form, content, enabled: true, schema: meetingMentionSchema(k), candidates, blocks,
-      forwardSchema, meetings, today: localToday, todo, pointEnabled: k !== "notes" || canCreate,
+      forwardSchema, meetings, today: localToday, todo, searchableSelect, pointEnabled: k !== "notes" || canCreate,
       future: forwardSchema ? futureMeetingOptions(meetings, forwardMeetings) : null,
       linkHint: k === "actions" ? actionMentionMappingHint : undefined,
       canForward: (id, block) => !block?.id || !alreadyForwarded.get(id)?.has(block.id),
