@@ -5918,6 +5918,10 @@
     true,
   );
   document.querySelector('a[href="timeline.html"]').onclick = (e) => {
+    if (phoneMode) {
+      e.preventDefault();
+      return;
+    }
     if (demo) {
       e.preventDefault();
       message(

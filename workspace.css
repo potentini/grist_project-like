@@ -999,7 +999,7 @@ body.phone-mode {
 body.phone-mode > header > div:first-child,
 body.phone-mode #mappingButton,
 body.phone-mode #refresh,
-body.phone-mode > header > a[href="timeline.html"],
+body.phone-mode > .workspace-header > nav > a[href="timeline.html"],
 body.phone-mode #mapping {
   display: none !important;
 }

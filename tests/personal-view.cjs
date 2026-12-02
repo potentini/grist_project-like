@@ -51,6 +51,23 @@ model.identity = {
       await page.locator("#list > *").first().waitFor();
       const navigation = page.locator(".workspace-header > nav > *");
       assert.deepEqual((await navigation.allTextContents()).slice(-3), ["À faire", "Me concernant", "Table / Timeline"]);
+      const timelineLink = navigation.getByText("Table / Timeline", { exact: true });
+      assert.equal(await timelineLink.isVisible(), !phone);
+      await page.locator('.workspace-header [data-view="projects"]').click();
+      await page.locator('#list [data-kind="projects"]').first().click();
+      const projectTimeline = page.locator("[data-project-timeline]");
+      assert.equal(await projectTimeline.isVisible(), !phone);
+      if (phone) {
+        const url = page.url();
+        await projectTimeline.evaluate(button => button.click());
+        assert.equal(await page.locator("#projectTimeline").evaluate(dialog => dialog.open), false);
+        await timelineLink.evaluate(link => link.click());
+        assert.equal(page.url(), url);
+      } else {
+        await projectTimeline.click();
+        await page.locator("#projectTimeline").waitFor();
+        await page.locator("#timelineClose").click();
+      }
       await page.locator("#personalViewButton").click();
       await page.locator("#personalMember").selectOption("101");
       const panel = page.locator("#personalView");
@@ -121,11 +138,15 @@ model.identity = {
         await page.locator("#removalCancel").click();
         assert.equal(await standalone.isVisible(), true);
       }
-      const classicLabels = await navigation.allTextContents();
-      await navigation.getByText("Table / Timeline", { exact: true }).click();
-      await navigation.getByText("Me concernant", { exact: true }).waitFor();
-      assert.deepEqual(await navigation.allTextContents(), classicLabels);
-      await navigation.getByText("Me concernant", { exact: true }).click();
+      if (phone) {
+        await page.goto(new URL("index.html#view=personal", origin).href);
+      } else {
+        const classicLabels = await navigation.allTextContents();
+        await timelineLink.click();
+        await navigation.getByText("Me concernant", { exact: true }).waitFor();
+        assert.deepEqual(await navigation.allTextContents(), classicLabels);
+        await navigation.getByText("Me concernant", { exact: true }).click();
+      }
       await page.locator("#personalMember").waitFor();
       assert.equal(await page.locator("#personalMember").inputValue(), "101");
       if (width === 1440) {

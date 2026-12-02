@@ -2705,10 +2705,9 @@ const fixture = require("../demo.json");
   assert.equal(await phone.locator("#detail").isVisible(), false);
   for (const selector of [
     "header > div:first-child",
-    "header > nav",
     "#mappingButton",
     "#refresh",
-    'header > a[href="timeline.html"]',
+    'header > nav > a[href="timeline.html"]',
     "#filterPanel",
   ])
     assert.equal(await phone.locator(selector).isVisible(), false);
@@ -2837,7 +2836,7 @@ const fixture = require("../demo.json");
     assert.equal(await phone.locator('[data-project-timeline]').isVisible(),false);
     await phone.locator('[data-project-timeline]').evaluate(e=>e.click());
     assert.equal(await phone.locator('#projectTimeline').evaluate(e=>e.open),false);
-    assert.equal(await phone.locator('header > a[href="timeline.html"]').isVisible(),false);
+    assert.equal(await phone.locator('header > nav > a[href="timeline.html"]').isVisible(),false);
   }
   await phone.setViewportSize({width:390,height:844});
   await phone.locator("#phoneBack").click();
