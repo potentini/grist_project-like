@@ -77,6 +77,15 @@ window.MeetingMentions = (() => {
     form.append(menu);
     const indexed = ctx.candidates.map(c => ({ ...c, search: norm(c.search) }));
     const meetingIndex = (ctx.meetings || []).map(meeting => ({ ...meeting, search: norm(meeting.search) }));
+    function groupMeetings(meetings) {
+      const groups = new Map();
+      for (const meeting of meetings) {
+        const key = meeting.group || 'meeting:' + meeting.id;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(meeting);
+      }
+      return [...groups.values()].flat();
+    }
     const meetingLabel = id => futureDrafts.get(id)?.label || meetingIndex.find(meeting => meeting.id === id)?.label || 'Réunion #' + id;
     const refLabel = ref => ctx.label(ref) || `${ref.kind} #${ref.id} — non retrouvé`;
     const changed = () => touched ||
@@ -199,17 +208,20 @@ window.MeetingMentions = (() => {
       const todo = marker === '!';
       const today = forwarding ? ctx.today() : '';
       const source = forwarding
-        ? [...meetingIndex, ...[...futureDrafts.values()].map(item => ({ ...item, search: norm(item.label + ' ' + item.date) }))]
-          .filter(item => /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.date >= today)
+        ? [...meetingIndex, ...[...futureDrafts.values()].map(item => ({
+          ...item, group: 'instance:' + JSON.stringify([item.instance]), search: norm(item.label + ' ' + item.date),
+        }))]
+          .filter(item => item.suggestible !== false && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.date >= today)
         : todo ? [] : indexed;
       const whole = block || ctx.kind === "actions";
       const scopeStart = whole ? 0 : p.start;
       const scopeEnd = whole ? p.value.length : p.end;
       const occupied = mentionsIn(p.value.slice(scopeStart, scopeEnd)).filter(mention => mention.start + scopeStart !== current?.start);
       const words = searchWords(query);
-      const matches = source.filter(candidate => matchesQuery(candidate, words) &&
+      const matching = source.filter(candidate => matchesQuery(candidate, words) &&
         (!forwarding || ctx.canForward(candidate.id, block) && !block?.forwards?.includes(candidate.id) &&
           !occupied.some(mention => mention.destination === candidate.id)));
+      const matches = forwarding ? groupMeetings(matching) : matching;
       options = matches.slice(0, 12).map(candidate => {
         if (forwarding) return { destination: candidate, label: candidate.label, path: candidate.path };
         const full = linkFull(candidate, block, occupied);

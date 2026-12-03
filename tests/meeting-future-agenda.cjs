@@ -16,7 +16,7 @@ function localDate(offset) {
       const fixture = make(true);
       fixture.instanceTable = "Instances";
       fixture.tables.push({ id: 7, tableId: "Instances" });
-      fixture.data.instances = [{ id: 10, Nom: "Codir" }];
+      fixture.data.instances = [{ id: 10, Nom: "Codir" }, { id: 11, Nom: "Atelier" }];
       fixture.meta.push(
         { id: 2100, parentId: 4, table: "Notes", colId: "PointsReportes", type: "RefList:Points", isFormula: false },
         { id: 2500, parentId: 7, table: "Instances", colId: "Nom", type: "Text", isFormula: false },
@@ -31,6 +31,26 @@ function localDate(offset) {
         { ...fixture.data.notes[1], id: 3, Code: "N003", Titre: "Séance passée", Date: localDate(-1), Instance: 0 },
         { ...fixture.data.notes[1], id: 4, Code: "N004", Titre: "Séance du jour", Date: localDate(0), Instance: 0 },
         { ...fixture.data.notes[1], id: 5, Code: "N005", Titre: "Séance sans date", Date: null, Instance: 0 },
+        { ...fixture.data.notes[1], id: 6, Code: "N006", Titre: "Atelier récente", Date: "2099-12-08", Instance: 11 },
+        { ...fixture.data.notes[1], id: 7, Code: "N007", Titre: "Séance intermédiaire", Date: "2099-12-06", Instance: 0 },
+        { ...fixture.data.notes[1], id: 8, Code: "N008", Titre: "Atelier suivante", Date: "2099-12-03", Instance: 11 },
+        { ...fixture.data.notes[1], id: 9, Code: "N009", Titre: "Codir annulé", Date: "2099-12-07", Etat: "Annulée" },
+        { ...fixture.data.notes[1], id: 10, Code: "N010", Titre: "Codir terminé", Date: "2099-12-09", Etat: "Terminée" },
+      );
+      const newSessionId = fixture.data.notes.length + 1;
+      fixture.data.tasks[0].Titre = "Tâche première";
+      fixture.tables.push({ id: 8, tableId: "Statuts" });
+      for (const [index, colId] of ["Code", "Libelle", "Categorie"].entries())
+        fixture.meta.push({ id: 2800 + index, parentId: 8, table: "Statuts", colId, type: "Text" });
+      fixture.statuses = [
+        { id: 20, Code: "TERMINE", Libelle: "Livraison validée", Categorie: "Terminé" },
+        { id: 21, Code: "ANNULE", Libelle: "Livraison abandonnée", Categorie: "Annulé" },
+      ];
+      fixture.meta.find(col => col.parentId === 3 && col.colId === "Statut").type = "Ref:Statuts";
+      fixture.data.tasks.push(
+        { ...fixture.data.tasks[0], id: 3, Code: "T003", Titre: "Tâche sœur active" },
+        { ...fixture.data.tasks[0], id: 4, Code: "T004", Titre: "Tâche close", Statut: 20 },
+        { ...fixture.data.tasks[0], id: 5, Code: "T005", Titre: "Tâche abandonnée", Statut: 21 },
       );
       const ctx = await browser.newContext({
         viewport: { width, height: 900 }, screen: { width, height: 900 },
@@ -55,12 +75,23 @@ function localDate(offset) {
       }
       await edit();
       const notes = page.locator("#editForm [name=Contenu]");
+      await notes.fill("Vérifier @");
+      const attachments = page.getByRole("listbox", { name: "Rattachements proposés" });
+      await attachments.getByRole("option", { name: /Tâche première/ }).waitFor();
+      const labels = await attachments.getByRole("option").locator("span").allTextContents();
+      const siblings = labels.filter(label => /Tâche (première|sœur active)$/.test(label));
+      assert.equal(siblings.length, 2);
+      assert.equal(labels.indexOf(siblings[1]), labels.indexOf(siblings[0]) + 1);
+      assert.ok(labels.some(label => label.endsWith("Tâche externe")));
+      assert.ok(!labels.some(label => /Tâche (close|abandonnée)$/.test(label)));
       const destinations = page.getByRole("listbox", { name: "Réunions destinataires" });
       const chooser = page.getByRole("dialog", { name: "Instance à venir" });
       await notes.fill("Préparer le calendrier #");
       await destinations.getByRole("option", { name: "Instance à venir…", exact: true }).waitFor();
       const options = destinations.getByRole("option");
-      assert.deepEqual(await options.locator("span").allTextContents(), ["Instance à venir…", "Autre réunion", "Séance du jour"]);
+      assert.deepEqual(await options.locator("span").allTextContents(), [
+        "Instance à venir…", "Atelier récente", "Atelier suivante", "Séance intermédiaire", "Autre réunion", "Séance du jour",
+      ]);
       assert.equal(await options.first().getAttribute("aria-selected"), "true");
       await notes.fill("Préparer le calendrier #passée");
       await destinations.getByText("Aucune séance trouvée.").waitFor();
@@ -68,8 +99,9 @@ function localDate(offset) {
       await notes.fill("Préparer le calendrier #Codir");
       await options.getByText("Autre réunion", { exact: true }).waitFor();
       await destinations.getByRole("option", { name: "Instance à venir…", exact: true }).click();
-      assert.equal(await chooser.getByLabel("Instance", { exact: true }).inputValue(), "0");
+      assert.equal(await chooser.getByLabel("Instance", { exact: true }).locator("option:checked").innerText(), "Codir");
       assert.equal(await chooser.getByRole("button", { name: /01\/12\/2099.*Autre réunion/ }).isVisible(), true);
+      assert.equal(await chooser.getByRole("button", { name: /Codir (annulé|terminé)/ }).count(), 0);
       if (width === 768) {
         await chooser.getByRole("button", { name: /01\/12\/2099.*Autre réunion/ }).click();
         assert.match(await notes.inputValue(), /#\[Autre réunion\]/);
@@ -118,8 +150,8 @@ function localDate(offset) {
       await page.locator("#editForm").waitFor({ state: "hidden" });
       const model = await page.evaluate(() => ({ data: testDb.data, batches }));
       assert.equal(model.batches.length, 1);
-      assert.equal(model.data.notes.length, 6);
-      const session = model.data.notes.find(note => note.id === 6);
+      assert.equal(model.data.notes.length, newSessionId);
+      const session = model.data.notes.find(note => note.id === newSessionId);
       assert.equal(session.Instance, 10);
       assert.equal(session.Etat, date ? "Prévue" : "Brouillon");
       if (date) {
@@ -131,13 +163,13 @@ function localDate(offset) {
       assert.deepEqual(model.data.points[2].Projets, ["L"]);
       assert.equal(model.data.points[2].NoteOrigine, 1);
       if (width === 390) await page.locator("#phoneBack").click();
-      await page.locator('#list [data-kind=notes][data-id="6"]').click();
+      await page.locator(`#list [data-kind=notes][data-id="${newSessionId}"]`).click();
       const agenda = page.locator("#detail [data-meeting-points]");
       await agenda.getByRole("heading", { name: "Points à traiter" }).waitFor();
       assert.equal(await agenda.getByText("Valider les invitations", { exact: true }).first().isVisible(), true);
       assert.deepEqual(errors, []);
       await ctx.close();
     }
-    console.log("PASS future agenda: existing session offered, local draft, shared agenda, optional links, single transaction and retry on PC/tablet/mobile");
+    console.log("PASS active suggestions, hierarchy and instance grouping, future agenda, and draft recovery on PC/tablet/mobile");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

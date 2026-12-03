@@ -261,11 +261,11 @@
     statusCatalogs.set(table, { meta, records, catalog });
     return catalog;
   }
-  function statusInfo(kind, row) {
-    return statusCatalog(col(kind, "Statut"))?.get(Number(val(kind, row, "Statut")));
+  function statusInfo(kind, row, field = "Statut") {
+    return statusCatalog(col(kind, field))?.get(Number(val(kind, row, field)));
   }
-  function closed(kind, row) {
-    const value = statusInfo(kind, row)?.category || statuses.classify(displayValue(kind, row, "Statut"));
+  function closed(kind, row, field = "Statut") {
+    const value = statusInfo(kind, row, field)?.category || statuses.classify(displayValue(kind, row, field));
     return value !== "open";
   }
   function statusVisible(kind, row) {
@@ -4158,6 +4158,11 @@
       return [m?.id, m?.colId, m?.type, !!m?.isFormula, m?.widgetOptions];
     }));
   }
+  function canSuggestMeeting(note) {
+    const state = displayValue("notes", note, "Etat");
+    return !inactive("notes", note) && !closed("notes", note) &&
+      !closed("notes", note, "Etat") && !["tenue", "archivee", "archive"].includes(norm(state));
+  }
   function futureMeetingOptions(meetings, rowsById) {
     const schema = futureMeetingSchema();
     if (!schema) return null;
@@ -4182,9 +4187,8 @@
         const today = localToday();
         return meetings.filter(meeting => {
           const note = rowsById.get(meeting.id);
-          const status = norm(val("notes", note, "Etat"));
-          return values(val("notes", note, "Instance")).includes(value) &&
-            !["annulee", "tenue", "terminee", "archivee"].includes(status) &&
+          const status = norm(displayValue("notes", note, "Etat"));
+          return meeting.suggestible && values(val("notes", note, "Instance")).includes(value) &&
             (meeting.date ? meeting.date >= today : !status || status === "brouillon");
         }).sort((a,b) => (a.date || "9999").localeCompare(b.date || "9999"));
       },
@@ -4251,8 +4255,20 @@
       const entry = { kind, id: row.id, path, label: (cfg(kind).label || schemas[kind].label) + " — " + title(kind, row),
         search: path + " " + val(kind, row, "Code") + " " + parents.map(([kind, row]) => val(kind, row, "Code")).join(" ") };
       byRef.set(kind + ":" + row.id, entry);
-      if (!inactive(kind, row)) candidates.push(entry);
     }
+    const { streams, tasks } = hierarchyRelations();
+    const seen = new Set();
+    function addBranch(kind, rows) {
+      for (const row of [...rows].sort((a, b) => compareTrackingRows(kind, a, b))) {
+        const key = kind + ":" + row.id;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (!inactive(kind, row) && !closed(kind, row)) candidates.push(byRef.get(key));
+        if (kind === "projects") addBranch("streams", streams.get(row.id) || []);
+        if (kind === "streams") addBranch("tasks", tasks.get(row.id) || []);
+      }
+    }
+    for (const kind of Object.keys(pointRefFields)) addBranch(kind, data[kind] || []);
     const refsFor = row => Object.entries(pointRefFields).flatMap(([kind, field]) => targets("points", row, field).map(r => ({ kind, id: r.id })));
     const unresolved = (row, kind) => {
       const field = pointRefFields[kind], m = col("points", field);
@@ -4276,8 +4292,11 @@
       const [year, month, day] = date.split("-");
       const localDate = day ? [day, month, year].join("/") : date;
       const label = title("notes", note);
-      const path = [localDate, displayValue("notes", note, "Instance")].filter(Boolean).join(" · ");
-      return { id: note.id, label, path, date, search: [label, path, date, val("notes", note, "Code")].join(" ") };
+      const instance = displayValue("notes", note, "Instance");
+      const path = [localDate, instance].filter(Boolean).join(" · ");
+      return { id: note.id, label, path, date, suggestible: canSuggestMeeting(note),
+        group: instance ? "instance:" + JSON.stringify(values(val("notes", note, "Instance"))) : "",
+        search: [label, path, date, val("notes", note, "Code")].join(" ") };
     }).sort((a, b) => b.date.localeCompare(a.date) || a.label.localeCompare(b.label, "fr"));
     const alreadyForwarded = new Map([...forwardMeetings.values()].map(note => [
       note.id, new Set(values(val("notes", note, "PointsReportes")).map(Number)),
