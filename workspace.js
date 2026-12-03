@@ -4248,27 +4248,18 @@
       if (!todo) return null;
     }
     const candidates = [], byRef = new Map();
-    for (const kind of Object.keys(pointRefFields)) for (const row of data[kind] || []) {
+    for (const kind of Object.keys(pointRefFields)) for (const row of [...(data[kind] || [])].sort((a, b) => compareTrackingRows(kind, a, b))) {
       const parents = kind === "projects" ? [] : kind === "streams" ? targets(kind, row, "Projet").map(p => ["projects", p]) :
         targets(kind, row, "Chantier").flatMap(s => [...targets("streams", s, "Projet").map(p => ["projects", p]), ["streams", s]]);
       const path = [...parents.map(([kind, row]) => title(kind, row)), title(kind, row)].join(" › ");
-      const entry = { kind, id: row.id, path, label: (cfg(kind).label || schemas[kind].label) + " — " + title(kind, row),
-        search: path + " " + val(kind, row, "Code") + " " + parents.map(([kind, row]) => val(kind, row, "Code")).join(" ") };
+      const name = title(kind, row), code = val(kind, row, "Code");
+      const entry = { kind, id: row.id, path, label: (cfg(kind).label || schemas[kind].label) + " — " + name,
+        ancestors: [...new Set(parents.map(([kind, row]) => kind + ":" + row.id))], ownSearch: name + " " + code,
+        suggestible: !inactive(kind, row) && !closed(kind, row),
+        search: path + " " + code + " " + parents.map(([kind, row]) => val(kind, row, "Code")).join(" ") };
       byRef.set(kind + ":" + row.id, entry);
+      candidates.push(entry);
     }
-    const { streams, tasks } = hierarchyRelations();
-    const seen = new Set();
-    function addBranch(kind, rows) {
-      for (const row of [...rows].sort((a, b) => compareTrackingRows(kind, a, b))) {
-        const key = kind + ":" + row.id;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        if (!inactive(kind, row) && !closed(kind, row)) candidates.push(byRef.get(key));
-        if (kind === "projects") addBranch("streams", streams.get(row.id) || []);
-        if (kind === "streams") addBranch("tasks", tasks.get(row.id) || []);
-      }
-    }
-    for (const kind of Object.keys(pointRefFields)) addBranch(kind, data[kind] || []);
     const refsFor = row => Object.entries(pointRefFields).flatMap(([kind, field]) => targets("points", row, field).map(r => ({ kind, id: r.id })));
     const unresolved = (row, kind) => {
       const field = pointRefFields[kind], m = col("points", field);
@@ -4293,10 +4284,9 @@
       const localDate = day ? [day, month, year].join("/") : date;
       const label = title("notes", note);
       const instance = displayValue("notes", note, "Instance");
-      const path = [localDate, instance].filter(Boolean).join(" · ");
-      return { id: note.id, label, path, date, suggestible: canSuggestMeeting(note),
+      return { id: note.id, label, path: localDate, date, instance, suggestible: canSuggestMeeting(note),
         group: instance ? "instance:" + JSON.stringify(values(val("notes", note, "Instance"))) : "",
-        search: [label, path, date, val("notes", note, "Code")].join(" ") };
+        search: [label, localDate, instance, date, val("notes", note, "Code")].join(" ") };
     }).sort((a, b) => b.date.localeCompare(a.date) || a.label.localeCompare(b.label, "fr"));
     const alreadyForwarded = new Map([...forwardMeetings.values()].map(note => [
       note.id, new Set(values(val("notes", note, "PointsReportes")).map(Number)),

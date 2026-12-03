@@ -43,6 +43,8 @@
 }
 .mention-menu button[aria-selected="true"] { background: #eef2ff; border-color: #4338ca; }
 .mention-menu small { color: #52647b; }
+.mention-group-heading { padding: 6px 9px 2px; color: #52647b; font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
+.mention-menu [role="group"] > button { padding-left: 18px; }
 body.phone-mode .mention-menu button, body.phone-mode .meeting-mentions button { min-height: 44px; }
 body.phone-mode .meeting-mentions input, body.phone-mode .meeting-mentions textarea { font-size: 16px; }
 .meeting-point-reading { margin: 0 0 18px 32px; padding-left: 10px; border-left: 2px solid #bfd2cb; }

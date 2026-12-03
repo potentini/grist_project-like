@@ -75,7 +75,9 @@ window.MeetingMentions = (() => {
     menu.setAttribute('popover', 'manual'); menu.setAttribute('role', 'listbox');
     menu.setAttribute('aria-label', 'Rattachements proposés'); menu.hidden = true;
     form.append(menu);
-    const indexed = ctx.candidates.map(c => ({ ...c, search: norm(c.search) }));
+    const indexed = ctx.candidates.map(c => ({
+      ...c, key: c.kind + ':' + c.id, ancestors: c.ancestors || [], search: norm(c.search), ownSearch: norm(c.ownSearch),
+    }));
     const meetingIndex = (ctx.meetings || []).map(meeting => ({ ...meeting, search: norm(meeting.search) }));
     function groupMeetings(meetings) {
       const groups = new Map();
@@ -85,6 +87,43 @@ window.MeetingMentions = (() => {
         groups.get(key).push(meeting);
       }
       return [...groups.values()].flat();
+    }
+    function orderAttachments(matches, words) {
+      const matchingKeys = new Set(matches.map(item => item.key));
+      const branchKeys = new Set(matchingKeys);
+      const preferred = new Set();
+      for (const item of matches) {
+        for (const ancestor of item.ancestors) branchKeys.add(ancestor);
+        if (words.length && words.every(word => item.ownSearch.includes(word))) {
+          preferred.add(item.key);
+          for (const ancestor of item.ancestors) preferred.add(ancestor);
+        }
+      }
+      const ordered = indexed.filter(item => branchKeys.has(item.key))
+        .sort((a, b) => Number(preferred.has(b.key)) - Number(preferred.has(a.key)));
+      const keys = new Set(ordered.map(item => item.key));
+      const waiting = new Map(), descendants = new Map(), roots = [];
+      for (const item of ordered) {
+        const ancestors = item.ancestors.filter(key => keys.has(key));
+        if (!ancestors.length) roots.push(item);
+        waiting.set(item.key, ancestors.length);
+        for (const ancestor of ancestors) {
+          if (!descendants.has(ancestor)) descendants.set(ancestor, []);
+          descendants.get(ancestor).push(item);
+        }
+      }
+      const result = [];
+      function visit(item) {
+        if (matchingKeys.has(item.key)) result.push(item);
+        // A shared item is shown once, after its ancestors have been visited.
+        for (const child of descendants.get(item.key) || []) {
+          const remaining = waiting.get(child.key) - 1;
+          waiting.set(child.key, remaining);
+          if (!remaining) visit(child);
+        }
+      }
+      for (const root of roots) visit(root);
+      return result;
     }
     const meetingLabel = id => futureDrafts.get(id)?.label || meetingIndex.find(meeting => meeting.id === id)?.label || 'Réunion #' + id;
     const refLabel = ref => ctx.label(ref) || `${ref.kind} #${ref.id} — non retrouvé`;
@@ -209,19 +248,20 @@ window.MeetingMentions = (() => {
       const today = forwarding ? ctx.today() : '';
       const source = forwarding
         ? [...meetingIndex, ...[...futureDrafts.values()].map(item => ({
-          ...item, group: 'instance:' + JSON.stringify([item.instance]), search: norm(item.label + ' ' + item.date),
+          ...item, group: 'instance:' + JSON.stringify([item.instance]), instance: item.title,
+          search: norm(item.label + ' ' + item.date),
         }))]
-          .filter(item => item.suggestible !== false && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.date >= today)
+          .filter(item => /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.date >= today)
         : todo ? [] : indexed;
       const whole = block || ctx.kind === "actions";
       const scopeStart = whole ? 0 : p.start;
       const scopeEnd = whole ? p.value.length : p.end;
       const occupied = mentionsIn(p.value.slice(scopeStart, scopeEnd)).filter(mention => mention.start + scopeStart !== current?.start);
       const words = searchWords(query);
-      const matching = source.filter(candidate => matchesQuery(candidate, words) &&
+      const matching = source.filter(candidate => candidate.suggestible !== false && matchesQuery(candidate, words) &&
         (!forwarding || ctx.canForward(candidate.id, block) && !block?.forwards?.includes(candidate.id) &&
           !occupied.some(mention => mention.destination === candidate.id)));
-      const matches = forwarding ? groupMeetings(matching) : matching;
+      const matches = forwarding ? groupMeetings(matching) : orderAttachments(matching, words);
       options = matches.slice(0, 12).map(candidate => {
         if (forwarding) return { destination: candidate, label: candidate.label, path: candidate.path };
         const full = linkFull(candidate, block, occupied);
@@ -242,7 +282,24 @@ window.MeetingMentions = (() => {
       menu.setAttribute('aria-label', todo ? 'Action depuis les notes' : forwarding ? 'Réunions destinataires' : 'Rattachements proposés');
       active = options.findIndex(o => !o.disabled);
       menu.replaceChildren();
+      let group, groupKey;
       options.forEach((option, index) => {
+        const destination = option.destination;
+        if (destination?.group !== groupKey) {
+          groupKey = destination?.group;
+          group = null;
+          if (groupKey) {
+            group = document.createElement('div');
+            group.setAttribute('role', 'group');
+            group.setAttribute('aria-label', destination.instance);
+            const heading = document.createElement('div');
+            heading.className = 'mention-group-heading';
+            heading.setAttribute('aria-hidden', 'true');
+            heading.textContent = destination.instance;
+            group.append(heading);
+            menu.append(group);
+          }
+        }
         const button = document.createElement('button'); button.type = 'button';
         button.id = menu.id + '-' + index; button.setAttribute('role', 'option');
         button.setAttribute('aria-selected', String(index === active)); button.disabled = !!option.disabled;
@@ -254,7 +311,7 @@ window.MeetingMentions = (() => {
         path.textContent = option.disabled ? option.reason || mappingHint : option.path || '';
         button.append(title, path);
         button.onclick = () => choose(index);
-        menu.append(button);
+        (group || menu).append(button);
       });
       const count = document.createElement('p'); count.className = 'mention-hint';
       count.textContent = matches.length > 12 ? `${matches.length} résultats — précisez la recherche.`

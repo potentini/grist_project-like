@@ -39,6 +39,8 @@ function localDate(offset) {
       );
       const newSessionId = fixture.data.notes.length + 1;
       fixture.data.tasks[0].Titre = "Tâche première";
+      fixture.data.projects[1].Titre = "Revue thématique";
+      fixture.data.streams[1].Titre = "Revue 2027";
       fixture.tables.push({ id: 8, tableId: "Statuts" });
       for (const [index, colId] of ["Code", "Libelle", "Categorie"].entries())
         fixture.meta.push({ id: 2800 + index, parentId: 8, table: "Statuts", colId, type: "Text" });
@@ -51,7 +53,21 @@ function localDate(offset) {
         { ...fixture.data.tasks[0], id: 3, Code: "T003", Titre: "Tâche sœur active" },
         { ...fixture.data.tasks[0], id: 4, Code: "T004", Titre: "Tâche close", Statut: 20 },
         { ...fixture.data.tasks[0], id: 5, Code: "T005", Titre: "Tâche abandonnée", Statut: 21 },
+        { ...fixture.data.tasks[1], id: 6, Code: "T006", Titre: "Revue thématique Recherche" },
+        ...Array.from({ length: 12 }, (_, i) => ({
+          ...fixture.data.tasks[1], id: i + 7, Code: "Autre" + i, Titre: "Autre dossier " + i,
+        })),
       );
+      fixture.data.streams.push(
+        { ...fixture.data.streams[0], id: 3, Code: "C003", Titre: "Comité A" },
+        { ...fixture.data.streams[1], id: 4, Code: "C004", Titre: "Comité B" },
+      );
+      const taskParent = fixture.meta.find(col => col.parentId === 3 && col.colId === "Chantier");
+      taskParent.type = taskParent.type.replace("Ref:", "RefList:");
+      for (const task of fixture.data.tasks) task.Chantier = ["L", task.Chantier];
+      fixture.data.tasks.push({
+        ...fixture.data.tasks[0], id: 19, Code: "T019", Titre: "Comité commun", Chantier: ["L", 3, 4],
+      });
       const ctx = await browser.newContext({
         viewport: { width, height: 900 }, screen: { width, height: 900 },
         hasTouch: width < 1000, isMobile: width === 390,
@@ -75,7 +91,7 @@ function localDate(offset) {
       }
       await edit();
       const notes = page.locator("#editForm [name=Contenu]");
-      await notes.fill("Vérifier @");
+      await notes.fill("Vérifier @Tâche");
       const attachments = page.getByRole("listbox", { name: "Rattachements proposés" });
       await attachments.getByRole("option", { name: /Tâche première/ }).waitFor();
       const labels = await attachments.getByRole("option").locator("span").allTextContents();
@@ -84,6 +100,18 @@ function localDate(offset) {
       assert.equal(labels.indexOf(siblings[1]), labels.indexOf(siblings[0]) + 1);
       assert.ok(labels.some(label => label.endsWith("Tâche externe")));
       assert.ok(!labels.some(label => /Tâche (close|abandonnée)$/.test(label)));
+      await notes.fill("Vérifier @Revue");
+      await attachments.getByRole("option", { name: /Projets — Revue thématique/ }).waitFor();
+      const revue = await attachments.getByRole("option").locator("span").allTextContents();
+      assert.deepEqual(revue.slice(0, 3), [
+        "Projets — Revue thématique", "Chantiers — Revue 2027", "Tâches — Revue thématique Recherche",
+      ]);
+      await notes.fill("Vérifier @Comité");
+      await attachments.getByRole("option", { name: /Comité commun/ }).waitFor();
+      const comite = (await attachments.getByRole("option").locator("span").allTextContents())
+        .filter(label => label.includes("Comité"));
+      assert.equal(comite.length, 3);
+      assert.equal(comite.at(-1), "Tâches — Comité commun");
       const destinations = page.getByRole("listbox", { name: "Réunions destinataires" });
       const chooser = page.getByRole("dialog", { name: "Instance à venir" });
       await notes.fill("Préparer le calendrier #");
@@ -92,6 +120,9 @@ function localDate(offset) {
       assert.deepEqual(await options.locator("span").allTextContents(), [
         "Instance à venir…", "Atelier récente", "Atelier suivante", "Séance intermédiaire", "Autre réunion", "Séance du jour",
       ]);
+      const atelier = destinations.getByRole("group", { name: "Atelier", exact: true });
+      assert.equal(await atelier.locator(":scope > :first-child").innerText(), "Atelier");
+      assert.deepEqual(await atelier.getByRole("option").locator("span").allTextContents(), ["Atelier récente", "Atelier suivante"]);
       assert.equal(await options.first().getAttribute("aria-selected"), "true");
       await notes.fill("Préparer le calendrier #passée");
       await destinations.getByText("Aucune séance trouvée.").waitFor();
