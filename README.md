@@ -241,7 +241,9 @@ La saisie accepte le point et la virgule, de 0 à 1 ou de 0 à 100 selon la base
 
 ## Timeline du projet dans le suivi
 
-Dans la vue générale, le sélecteur de projets permet de filtrer plusieurs sous-projets à la fois. Il s’applique aux modes **Table**, **Timeline** et **Côte à côte**. Avec **Tout afficher**, les trois modes couvrent l’ensemble des projets.
+Dans la vue générale, le sélecteur de projets permet de filtrer plusieurs sous-projets à la fois. Il s’applique aux modes **Table**, **Timeline** et **Côte à côte**. Avec **Tout afficher**, les trois modes couvrent l’ensemble des projets. La recherche dans le sélecteur fonctionne comme dans le suivi. En mode **Timeline**, le même tableau affiche uniquement la colonne des titres, qui reste redimensionnable.
+
+Dans le suivi, **Archiver** est proposé sur les projets. L’option **Archiver aussi les sous-éléments de ce projet** inclut les chantiers, tâches et actions rattachés exclusivement à sa hiérarchie. Les éléments partagés et les rattachements restent disponibles. La restauration s’effectue ligne par ligne.
 
 Les timelines générale et projet utilisent le **Statut** comme critère de couleur par défaut. Le sélecteur de couleur permet toujours de choisir un autre critère ; les choix déjà enregistrés sont conservés.
 

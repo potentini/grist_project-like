@@ -50,7 +50,7 @@ const fixture = require("./timeline-fixture.cjs");
       assert.ok(cancelBox.y + cancelBox.height <= editBox.y);
       await editor.fill("Brouillon à annuler");
       await other.dispatchEvent("mouseenter", { clientX: 150, clientY: 260 });
-      await page.locator(".task-list-header").click();
+      await page.locator("#currentPeriod").click();
       assert.equal(await editor.inputValue(), "Brouillon à annuler");
       assert.equal(await tooltip.locator(".tooltip-title").innerText(), "Tard");
       await tooltip.locator('button[data-field="end"]').click();

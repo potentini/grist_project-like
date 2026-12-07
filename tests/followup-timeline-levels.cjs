@@ -72,7 +72,7 @@ const fixture = require("./mentions-fixture.cjs");
         assert.equal(await square.evaluate(el => el.style.left), await diamond.evaluate(el => el.style.left));
         assert.ok((await square.boundingBox()).width < (await diamond.boundingBox()).width);
         assert.equal(await square.evaluate(el => {
-          const index = [...document.querySelectorAll("#taskList .task-row")].findIndex(row => row.dataset.nodeId === el.dataset.nodeId);
+          const index = [...document.querySelectorAll("#tableView tbody tr")].findIndex(row => row.dataset.nodeId === el.dataset.nodeId);
           const row = document.querySelectorAll(".grid-row")[index].getBoundingClientRect();
           const rect = el.getBoundingClientRect();
           return Math.abs(row.top + row.height / 2 - rect.top - rect.height / 2) < 1;
@@ -93,7 +93,7 @@ const fixture = require("./mentions-fixture.cjs");
         assert.equal(await square.count(), 0);
         assert.match(await grouping.innerText(), /Tâche/);
         await level(2).uncheck();
-        assert.equal(await popup.locator('.task-row.level-2').count(), 0);
+        assert.equal(await popup.locator('tr.level-2').count(), 0);
         assert.equal(await diamond.count(), 1);
         await level(4).check();
         await square.waitFor();

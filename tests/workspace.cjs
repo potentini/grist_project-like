@@ -1323,38 +1323,8 @@ const fixture = require("../demo.json");
       "http://127.0.0.1:8766/?manage=1" + (refs ? "&refs=1" : ""),
     );
     await page.locator('#list [data-kind=actions][data-id="3"]').click();
-    assert.equal(
-      await page.locator("[data-removal=archive]").isDisabled(),
-      true,
-    );
     await page.locator("#editionButton").click();
-    await page.locator("[data-removal=archive]").click();
-    await page.locator("#removalSubmit:enabled").waitFor();
-    await page.locator("#removalCancel").click();
-    assert.equal(await page.evaluate(() => window.writes.length), 0);
-    await page.locator("[data-removal=archive]").click();
-    await page.locator("#removalConfirm").check();
-    await page.locator("#removalSubmit").click();
-    await page.locator("#removalDialog").waitFor({ state: "hidden" });
-    assert.equal(
-      (await page.evaluate(() => window.testDb)).data.actions[2].Archive,
-      true,
-    );
-    assert.equal(
-      await page.locator('#list [data-kind=actions][data-id="3"]').count(),
-      0,
-    );
-    await page.locator("#showArchived").check();
-    await page.locator('#list [data-kind=actions][data-id="3"]').click();
-    await page.locator("[data-removal=restore]").click();
-    await page.locator("#removalConfirm").check();
-    await page.locator("#removalSubmit").click();
-    await page.locator("#removalDialog").waitFor({ state: "hidden" });
-    assert.equal(
-      (await page.evaluate(() => window.testDb)).data.actions[2].Archive,
-      false,
-    );
-    await page.locator("#showArchived").uncheck();
+    assert.equal(await page.locator("[data-removal=archive]").count(), 0);
     await page.evaluate(() => {
       const db = window.testDb;
       db.tables.push({ id: 77, tableId: "Externes", label: "Externes" });
@@ -1827,7 +1797,8 @@ const fixture = require("../demo.json");
   await page.locator("[data-project-timeline]").click();
   const popup = page.frameLocator("#timelineFrame");
   await popup.locator(".hierarchy-table").waitFor({ state: "attached" });
-  assert.equal(await popup.locator("#tableView").isVisible(), false);
+  assert.equal(await popup.locator("#tableView").isVisible(), true);
+  assert.equal(await popup.locator("#tableView th").count(), 1);
   assert.equal(await popup.locator("#tableToolbarActions").isVisible(), false);
   assert.equal(await popup.locator("#ganttContainer").isVisible(), true);
   await popup.locator("#popupTableToggle").click();
@@ -1884,7 +1855,8 @@ const fixture = require("../demo.json");
   await popup.locator("#toggleDateEditBtn").click();
   assert.equal(await popupTitle.count(), 0);
   await popup.locator('button[data-planning-mode="timeline"]').click();
-  assert.equal(await popup.locator("#tableView").isVisible(), false);
+  assert.equal(await popup.locator("#tableView").isVisible(), true);
+  assert.equal(await popup.locator("#tableView th").count(), 1);
   await page.locator("#timelineClose").click();
   await page.waitForFunction(() => {
     const button = document.querySelector("[data-project-timeline]");
@@ -1897,7 +1869,8 @@ const fixture = require("../demo.json");
   await page.locator("#editionButton").click();
   await page.locator("[data-project-timeline]").click();
   await popup.locator(".hierarchy-table").waitFor({ state: "attached" });
-  assert.equal(await popup.locator("#tableView").isVisible(), false);
+  assert.equal(await popup.locator("#tableView").isVisible(), true);
+  assert.equal(await popup.locator("#tableView th").count(), 1);
   await popup.locator("#popupTableToggle").click();
   assert.equal(await popupTitle.count(), 0);
   await popup.locator("#toggleDateEditBtn").click();

@@ -55,7 +55,7 @@ const fixture = require('./timeline-fixture.cjs');
         await page.locator('#list [data-kind=projects][data-id="1"]').click();
         await page.locator('#detail [data-project-timeline]').click();
         const popup = page.frameLocator('#timelineFrame');
-        await popup.locator('.task-row[data-node-id="L1:src:Projets:1"]').waitFor({ state: 'attached' });
+        await popup.locator('tr[data-node-id="L1:src:Projets:1"]').waitFor({ state: 'attached' });
         await popup.locator('.planning-display summary').click();
         await expand(popup, 'expandAllBtn');
         assert.equal(await milestones(popup).count(), 2);

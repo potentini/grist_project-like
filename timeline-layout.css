@@ -25,18 +25,16 @@
 .planning-project-controls { margin-inline-start: auto; white-space: nowrap; }
 html[data-project-popup] .planning-project-controls, #timelineProjectFilter[hidden] { display: none; }
 .planning-tools .timeline-toolbar { flex-wrap: nowrap; }
-.project-options-list { display: grid; gap: 5px; width: 100%; }
-.project-options-list label { display: flex; align-items: flex-start; gap: 5px; white-space: normal; }
 .planning-project-controls summary { max-width: 38vw; overflow: hidden; text-overflow: ellipsis; }
 .planning-project-controls #tableAddLevel1Btn { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
 .planning-modes .btn[aria-pressed="true"] { color: var(--primary); background: #edf1ff; border-color: #a7b3ed; font-weight: 700; }
-.header .btn, .planning-tools .btn, :is(.planning-display, .project-filter) summary { border-radius: 6px; box-shadow: none; }
+.header .btn, .planning-tools .btn, .planning-display summary { border-radius: 6px; box-shadow: none; }
 .timeline-toolbar { padding: 0; gap: 5px 8px; }
 .planning-diagnostics { order: 2; flex: 1 0 100%; }
 .planning-diagnostics:not(:has(#mappingPanel:not([hidden]), #debugPanel:not([hidden]))) { display: none; }
 .planning-display { position: relative; }
-:is(.planning-display, .project-filter) summary { cursor: pointer; border: 1px solid var(--border); padding: 5px 8px; font-size: .79rem; }
-:is(.planning-display, .project-filter)[open] summary { color: var(--primary); background: #edf1ff; }
+.planning-display summary { cursor: pointer; border: 1px solid var(--border); padding: 5px 8px; font-size: .79rem; }
+.planning-display[open] summary { color: var(--primary); background: #edf1ff; }
 .display-options {
   position: fixed;
   z-index: 20;
@@ -134,7 +132,24 @@ html[data-project-popup] :is(#tableAddLevel1Btn,.table-actions-cell,#toggleMappi
   .gantt-container .task-list, .gantt-container .task-list-header { width: 150px; min-width: 150px; }
 }
 @media (pointer: coarse) {
-  .header .btn, .planning-tools .btn, :is(.planning-display, .project-filter) summary { min-height: 38px; }
+  .header .btn, .planning-tools .btn, .planning-display summary { min-height: 38px; }
   .hierarchy-table th:has(.table-title-resize) { padding-inline-end: 25px; }
   .table-title-resize { width: 22px; }
 }
+
+#timelineProjectFilter { min-width: 0; width: clamp(95px, 23vw, 190px); }
+#timelineProjectFilter input { box-sizing: border-box; width: 100%; padding: 5px 22px 5px 7px; border: 1px solid var(--border); border-radius: 6px; text-overflow: ellipsis; }
+.reference-picker { position: relative; }
+.reference-picker::after { content: "▾"; position: absolute; right: 7px; top: 5px; pointer-events: none; }
+.reference-source { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.reference-options { background: white; border: 1px solid var(--border); border-radius: 6px; overflow: auto; padding: 4px; font-size: 14px; }
+.reference-options > div { padding: 7px 9px; cursor: pointer; overflow-wrap: anywhere; }
+.reference-options > .active, .reference-options > div:hover { background: #eaf2fb; }
+
+body[data-planning-mode="timeline"] .planning-panes { flex-direction: row; }
+body[data-planning-mode="timeline"] #tableView { flex: 0 0 min(calc(var(--table-title-width, 240px) + 2px), 55%); }
+body:is([data-planning-mode="timeline"], [data-planning-mode="split"]) .hierarchy-table :is(td, th) { height: var(--planning-row-height); }
+body[data-planning-mode="timeline"] .hierarchy-table th { height: var(--planning-axis-height, var(--planning-row-height)); }
+body:is([data-planning-mode="timeline"], [data-planning-mode="split"]) .task-list,
+body:is([data-planning-mode="timeline"], [data-planning-mode="split"]) .task-list-header { display: none; }
+body[data-planning-mode="timeline"] #tableView .table-wrap { height: calc(100% - var(--planning-legend-height, 0px)); }

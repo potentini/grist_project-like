@@ -1,6 +1,7 @@
 /* Grist remains the source of truth. Only mapping is stored in widget options. */
 (() => {
   "use strict";
+  const { searchableSelect } = window.workspaceReferencePicker;
   const $ = (id) => document.getElementById(id);
   const esc = (v) =>
     String(v ?? "").replace(
@@ -1757,8 +1758,56 @@
               add(cfg(kind).table, r, cfg(kind).fields[f]);
     return [...result.values()];
   }
+  function canWriteArchive(kind) {
+    const column = col(kind, "Archive");
+    return column?.type === "Bool" && !column.isFormula;
+  }
+
+  function projectArchivePlan(projectId) {
+    const eligible = { projects: new Set([projectId]), streams: new Set(), tasks: new Set() };
+    const plan = [];
+    function resolved(kind, row, field) {
+      const raw = values(val(kind, row, field)).flatMap(value =>
+        isMultiLink(kind, field) && typeof value === "string" ? value.split(",").map(token => token.trim()) : [value],
+      ).filter(value => value && value !== "0");
+      return targets(kind, row, field).length === new Set(raw.map(String)).size;
+    }
+    for (const [kind, field, parentKind] of [["streams", "Projet", "projects"], ["tasks", "Chantier", "streams"]]) {
+      for (const row of data[kind] || []) {
+        const parents = targets(kind, row, field);
+        if (parents.length !== 1 || !eligible[parentKind].has(parents[0].id) ||
+          !resolved(kind, row, field) || transformed(kind, row)) continue;
+        eligible[kind].add(row.id);
+        if (!archived(kind, row) && canWriteArchive(kind)) plan.push([cfg(kind).table, row.id, col(kind, "Archive").colId]);
+      }
+    }
+    if (canWriteArchive("actions")) for (const row of data.actions || []) {
+      if (inactive("actions", row) ||
+        !Object.keys(links.actions).every(field => resolved("actions", row, field))) continue;
+      const placements = actionPlacements(row);
+      if (placements.length !== 1 || !placements.every(([kind, parent]) => eligible[kind].has(parent.id))) continue;
+      if (Object.entries(actionDirectFields).some(([kind, field]) =>
+        targets("actions", row, field).some(parent => !eligible[kind].has(parent.id)))) continue;
+      const points = targets("actions", row, "PointOrigine");
+      const meetings = [...targets("actions", row, "NoteOrigine"), ...points.flatMap(point => targets("points", point, "NoteOrigine"))];
+      if (points.some(point => ["Projets", "Chantiers", "Taches", "NoteOrigine"].some(field => !resolved("points", point, field))) ||
+        meetings.some(note => ["Projet", "Chantiers", "Taches"].some(field => !resolved("notes", note, field)))) continue;
+      const relatedProjects = [...points.flatMap(pointProjects), ...meetings.flatMap(noteProjects)];
+      if (relatedProjects.some(project => project.id !== projectId)) continue;
+      plan.push([cfg("actions").table, row.id, col("actions", "Archive").colId]);
+    }
+    return plan;
+  }
+
+  async function refreshRemovalData() {
+    await refreshMetadata();
+    data = Object.fromEntries(await Promise.all(Object.keys(schemas).map(async kind => [
+      kind, cfg(kind).table ? rows(await grist.docApi.fetchTable(cfg(kind).table)) : [],
+    ])));
+  }
+
   async function openRemoval(k, id, mode, parent = null) {
-    if (!editionEnabled || editing || moving || demo) return;
+    if (!editionEnabled || editing || moving || demo || mode === "archive" && k !== "projects") return;
     const operation = { k, id, mode, parent };
     removal = operation;
     $("removalTitle").textContent =
@@ -1771,19 +1820,11 @@
     $("removalPreview").textContent = "Vérification des liens…";
     $("removalSubmit").disabled = true;
     $("removalConfirm").checked = false;
+    $("archiveDescendantsOption").hidden = true;
+    $("archiveDescendants").checked = false;
     $("removalDialog").showModal();
     try {
-      await refreshMetadata();
-      data = Object.fromEntries(
-        await Promise.all(
-          Object.keys(schemas).map(async (kind) => [
-            kind,
-            cfg(kind).table
-              ? rows(await grist.docApi.fetchTable(cfg(kind).table))
-              : [],
-          ]),
-        ),
-      );
+      await refreshRemovalData();
       const row = (data[k] || []).find((r) => r.id === id);
       if (!row) throw Error("Cet élément n’existe plus.");
       const deps = await incomingLinks(k, row);
@@ -1802,7 +1843,7 @@
             ? "Restaurer"
             : "Archiver";
       $("removalPreview").innerHTML =
-        `<p><strong>${esc(title(k, row))}</strong></p><p>${deps.length} élément(s) référencent cette ligne.</p>${deps.length ? "<ul>" + deps.map((d) => `<li>${esc(d.title)} — ${esc(d.table)} (${esc(d.cols.join(", "))})</li>`).join("") + "</ul>" : ""}${mode === "delete" && multipleParents ? "<p>Cet élément est rattaché à plusieurs parents.</p>" : ""}<p>${mode === "delete" ? (removal.blockers.length || multipleParents ? "Suppression bloquée : réaffectez ou retirez ces liens auparavant. Vous pouvez archiver cet élément pour conserver ses références." : "Seule cette ligne sera supprimée définitivement. Aucun autre élément ne sera supprimé." + (parent && deps.length ? " Seul le parent direct référence cet élément. Son lien sera retiré et ses formules seront recalculées." : "")) : mode === "restore" ? "Cet élément réapparaîtra dans le suivi actif." : "Les données et les liens seront conservés. Les dépendants ne seront pas archivés ; ils resteront accessibles sous le parent affiché comme contexte archivé."}</p>`;
+        `<p><strong>${esc(title(k, row))}</strong></p><p>${deps.length} élément(s) référencent cette ligne.</p>${deps.length ? "<ul>" + deps.map((d) => `<li>${esc(d.title)} — ${esc(d.table)} (${esc(d.cols.join(", "))})</li>`).join("") + "</ul>" : ""}${mode === "delete" && multipleParents ? "<p>Cet élément est rattaché à plusieurs parents.</p>" : ""}<p>${mode === "delete" ? (removal.blockers.length || multipleParents ? "Suppression bloquée : réaffectez ou retirez ces liens auparavant." : "Seule cette ligne sera supprimée définitivement. Aucun autre élément ne sera supprimé." + (parent && deps.length ? " Seul le parent direct référence cet élément. Son lien sera retiré et ses formules seront recalculées." : "")) : mode === "restore" ? "Cet élément réapparaîtra dans le suivi actif." : "Les données et les liens seront conservés."}</p>`;
       $("removalSubmit").textContent = verb;
       if (mode === "delete" && (removal.blockers.length || multipleParents)) return;
       if (mode !== "delete") {
@@ -1815,6 +1856,14 @@
           throw Error(
             "Une origine transformée ne se restaure pas comme un élément actif.",
           );
+      }
+      if (mode !== "delete") operation.archiveTarget = [cfg(k).table, col(k, "Archive").colId];
+      if (mode === "archive") {
+        operation.descendants = projectArchivePlan(id);
+        const count = operation.descendants.length;
+        $("archiveDescendantsOption").hidden = !count;
+        $("archiveDescendantsOption").querySelector("span").textContent =
+          `Archiver aussi les sous-éléments de ce projet (${count})`;
       }
       $("removalSubmit").disabled = false;
     } catch (err) {
@@ -1857,17 +1906,7 @@
             "La ligne a changé. Fermez puis rouvrez cet aperçu avant de confirmer.",
           );
         // Refresh mapped text links as well as native Grist references before deleting.
-        await refreshMetadata();
-        data = Object.fromEntries(
-          await Promise.all(
-            Object.keys(schemas).map(async (kind) => [
-              kind,
-              cfg(kind).table
-                ? rows(await grist.docApi.fetchTable(cfg(kind).table))
-                : [],
-            ]),
-          ),
-        );
+        await refreshRemovalData();
         validateRemovalParent(k, fresh, parent);
         if (hasMultipleParents(k, fresh)) throw Error("Cet élément est rattaché à plusieurs parents.");
         const deps = await incomingLinks(k, fresh);
@@ -1885,15 +1924,22 @@
           ["RemoveRecord", cfg(k).table, id],
         ]);
         if (selection?.k === k && selection.id === id) selection = null;
-      } else
+      } else {
+        const archive = mode === "archive";
+        const includeDescendants = archive && $("archiveDescendants").checked;
+        await refreshRemovalData();
+        const fresh = (data[k] || []).find(row => row.id === id);
+        if (!fresh || !canWriteArchive(k) || transformed(k, fresh) || archived(k, fresh) === archive ||
+          removal.archiveTarget[0] !== cfg(k).table || removal.archiveTarget[1] !== col(k, "Archive").colId)
+          throw Error("L’état ou le mapping a changé. Fermez puis rouvrez cet aperçu.");
+        const descendants = includeDescendants ? projectArchivePlan(id) : [];
+        if (includeDescendants && JSON.stringify(descendants) !== JSON.stringify(removal.descendants))
+          throw Error("Les sous-éléments à archiver ont changé. Fermez puis rouvrez cet aperçu.");
         await grist.docApi.applyUserActions([
-          [
-            "UpdateRecord",
-            cfg(k).table,
-            id,
-            { [cfg(k).fields.Archive]: mode !== "restore" },
-          ],
+          ["UpdateRecord", cfg(k).table, id, { [col(k, "Archive").colId]: archive }],
+          ...descendants.map(([table, rowId, column]) => ["UpdateRecord", table, rowId, { [column]: true }]),
         ]);
+      }
       $("removalDialog").close();
       moving = false;
       await load();
@@ -3766,7 +3812,7 @@
     const editable = !inactive(k, r);
     const itemActions =
       (editable ? '<button type="button" data-edit="1">Modifier</button>' : "") +
-      (transformed(k, r) ? "" : `<button type="button" data-removal="${archived(k, r) ? "restore" : "archive"}">${archived(k, r) ? "Restaurer" : "Archiver"}…</button>`) +
+      (transformed(k, r) || k !== "projects" && !archived(k, r) ? "" : `<button type="button" data-removal="${archived(k, r) ? "restore" : "archive"}">${archived(k, r) ? "Restaurer" : "Archiver"}…</button>`) +
       '<button type="button" data-removal="delete">Supprimer…</button>';
     const visibleField = (field) => {
       if (!cfg(k).fields?.[field]) return false;
@@ -4780,244 +4826,6 @@
     }
   }
   // Forms and main filters deliberately share rendering, keyboard and touch handling.
-  function searchableSelect(select, {label: caption, listId, placeholder = "Choisir ou rechercher…", emptyLabel = "", floating = false}) {
-      const wrapper = document.createElement("div");
-      wrapper.className = "reference-picker";
-      const input = document.createElement("input"), list = document.createElement("div");
-      input.type = "text";
-      input.autocomplete = "off";
-      input.placeholder = placeholder;
-      input.dataset.searchFor = select.name || select.id || listId;
-      input.setAttribute("aria-label", caption);
-      input.setAttribute("role", "combobox");
-      input.setAttribute("aria-autocomplete", "list");
-      input.setAttribute("aria-expanded", "false");
-      list.id = listId;
-      list.className = "reference-options";
-      if (floating) list.setAttribute("popover", "manual");
-      list.setAttribute("role", "listbox");
-      list.setAttribute("aria-label", caption);
-      if (select.multiple) list.setAttribute("aria-multiselectable", "true");
-      input.setAttribute("aria-controls", list.id);
-      select.before(wrapper);
-      wrapper.append(input, select, list);
-      select.classList.add("reference-source");
-      select.tabIndex = -1;
-      select.setAttribute("aria-hidden", "true");
-      let open = false,
-        query = "",
-        active = -1,
-        touchStart = null,
-        touchChosenAt = 0;
-      list.addEventListener(
-        "click",
-        (event) => {
-          if (
-            (event.detail !== 0 ||
-              event.pointerType === "touch" ||
-              event.pointerType === "pen") &&
-            Date.now() - touchChosenAt < 700
-          ) {
-            event.preventDefault();
-            event.stopPropagation();
-          }
-        },
-        true,
-      );
-      const label = () =>
-        [...select.selectedOptions]
-          .filter((o) => o.value)
-          .map((o) => o.textContent)
-          .join(" ; ") || emptyLabel;
-      const position = () => {
-        if (!floating || !open) return;
-        const rect = input.getBoundingClientRect(), viewport = window.visualViewport;
-        const top = viewport?.offsetTop || 0, bottom = top + (viewport?.height || innerHeight);
-        const width = Math.min(Math.max(rect.width, 220), innerWidth - 16);
-        const below = bottom - rect.bottom >= Math.min(230, rect.top - top);
-        Object.assign(list.style, {
-          position: "fixed", inset: "auto", margin: "0",
-          width: width + "px", maxWidth: width + "px",
-          left: Math.max(8, Math.min(rect.left, innerWidth - width - 8)) + "px",
-          maxHeight: Math.max(50, Math.min(230, below ? bottom - rect.bottom - 8 : rect.top - top - 8)) + "px",
-        });
-        list.style.top = (below ? rect.bottom : Math.max(top + 4, rect.top - list.getBoundingClientRect().height)) + "px";
-      };
-      if (floating) {
-        document.addEventListener("scroll", position, true);
-        window.addEventListener("resize", position);
-        window.visualViewport?.addEventListener("resize", position);
-      }
-      const close = () => {
-        if (floating && list.hidePopover && list.matches(":popover-open")) list.hidePopover();
-        open = false;
-        query = "";
-        active = -1;
-        input.value = label();
-        list.hidden = true;
-        input.setAttribute("aria-expanded", "false");
-        input.removeAttribute("aria-activedescendant");
-      };
-      const draw = () => {
-        const options = [...select.options].filter(
-          (o) =>
-            !o.disabled &&
-            (!query || norm(o.textContent + " " + (o.dataset.search || "")).includes(norm(query))),
-        );
-        list.replaceChildren();
-        for (const [i, option] of options.entries()) {
-          const item = document.createElement("div");
-          item.id = list.id + "-" + i;
-          item.setAttribute("role", "option");
-          item.setAttribute("aria-selected", String(option.selected));
-          item.textContent =
-            (select.multiple ? (option.selected ? "☑ " : "☐ ") : "") +
-            option.textContent;
-          if (i === active) {
-            item.classList.add("active");
-            input.setAttribute("aria-activedescendant", item.id);
-          }
-          const choose = () => {
-            if (select.multiple) {
-              if (!option.value) {
-                for (const o of select.options) o.selected = false;
-              } else {
-                option.selected = !option.selected;
-                const blank = select.querySelector('option[value=""]');
-                if (blank) blank.selected = false;
-              }
-            } else select.value = option.value;
-            select.dispatchEvent(new Event("change", { bubbles: true }));
-            if (select.multiple) {
-              query = "";
-              input.value = "";
-              draw();
-            } else close();
-          };
-          item.onpointerdown = (event) => {
-            event.preventDefault();
-            if (event.pointerType === "touch" || event.pointerType === "pen")
-              touchStart = {
-                id: event.pointerId,
-                x: event.clientX,
-                y: event.clientY,
-                moved: false,
-              };
-          };
-          item.onpointermove = (event) => {
-            if (
-              touchStart &&
-              Math.hypot(
-                event.clientX - touchStart.x,
-                event.clientY - touchStart.y,
-              ) > 10
-            )
-              touchStart.moved = true;
-          };
-          item.onpointercancel = () => {
-            touchStart = null;
-          };
-          item.onpointerup = (event) => {
-            if (!touchStart || touchStart.id !== event.pointerId) return;
-            const tap =
-              !touchStart.moved &&
-              Math.hypot(
-                event.clientX - touchStart.x,
-                event.clientY - touchStart.y,
-              ) <= 10;
-            touchStart = null;
-            if (tap) {
-              event.preventDefault();
-              touchChosenAt = Date.now();
-              choose();
-            }
-          };
-          item.onclick = (event) => {
-            event.preventDefault();
-            choose();
-          };
-          list.append(item);
-        }
-        if (!options.length) {
-          const empty = document.createElement("div");
-          empty.className = "muted";
-          empty.setAttribute("role", "status");
-          empty.textContent = "Aucun résultat";
-          list.append(empty);
-        }
-        list.hidden = !open;
-        if (floating && open) {
-          if (list.showPopover && !list.matches(":popover-open")) list.showPopover();
-          position();
-        }
-        input.setAttribute("aria-expanded", String(open));
-        if (active < 0) input.removeAttribute("aria-activedescendant");
-      };
-      input.onfocus = () => {
-        open = true;
-        query = "";
-        active = -1;
-        draw();
-        input.select();
-      };
-      input.onclick = () => {
-        if (!open) {
-          open = true;
-          draw();
-          input.select();
-        }
-      };
-      input.oninput = () => {
-        query = input.value;
-        open = true;
-        active = -1;
-        draw();
-      };
-      input.onkeydown = (e) => {
-        if (["ArrowDown", "ArrowUp", "Enter", "Escape"].includes(e.key)) {
-          if (e.key === "Escape" && !open) return;
-          e.preventDefault();
-          e.stopPropagation();
-          if (e.key === "Escape") {
-            close();
-            return;
-          }
-          if (e.key === "Enter") {
-            if (open) {
-              const items = list.querySelectorAll('[role="option"]');
-              items[active < 0 ? 0 : active]?.click();
-            }
-            return;
-          }
-          open = true;
-          const count = list.querySelectorAll('[role="option"]').length;
-          active = count
-            ? Math.max(
-                0,
-                Math.min(count - 1, active + (e.key === "ArrowDown" ? 1 : -1)),
-              )
-            : -1;
-          draw();
-          list.querySelector(".active")?.scrollIntoView({ block: "nearest" });
-        }
-      };
-      wrapper.addEventListener("focusout", (e) => {
-        if (!touchStart && !wrapper.contains(e.relatedTarget)) close();
-      });
-      select.addEventListener("change", () => {
-        input.value = label();
-        if (open) draw();
-      });
-      wrapper.addEventListener("pickerclose", close);
-      const observer = new MutationObserver(() => {
-        if (open) draw();
-        else input.value = label();
-      });
-      observer.observe(select, { childList: true });
-      close();
-      return observer;
-  }
-
   // Form-only hierarchy: selections remain drafts until Save.
   function syncHierarchy(changed = "", infer = false) {
     if (!editing || editing.k === "actions" && multiActionLinks()) return;
@@ -6093,7 +5901,7 @@
       $("timelineTitle").textContent =
         "Timeline — " + title("projects", project);
       $("timelineFrame").src =
-        "timeline.html?projectPopup=1&v=20261207-project-filter";
+        "timeline.html?projectPopup=1&v=20261207-shared-table";
       $("projectTimeline").showModal();
     },
     true,

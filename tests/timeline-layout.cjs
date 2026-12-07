@@ -128,12 +128,13 @@ const fixture = require('./timeline-fixture.cjs');
       assert.ok((await statusEditor.boundingBox()).width > editorWidth);
       await statusEditor.press('Escape');
       await page.locator('button[data-planning-mode=timeline]').click();
-      assert.equal(await table.isVisible(), false);
+      assert.equal(await table.isVisible(), true);
+      assert.equal(await table.locator("th").count(), 1);
       assert.equal(await timeline.isVisible(), true);
       assert.equal(await page.locator('#toggleDateEditBtn').getAttribute('aria-pressed'), 'true');
       const milestone = timeline.locator('.gantt-milestone[data-node-id^="L3:src:Taches:1"]').first();
       await milestone.waitFor();
-      const taskTier = timeline.locator('.task-row[data-node-id^="L3:src:Taches:1"] .table-level-label').first();
+      const taskTier = table.locator('tr[data-node-id^="L3:src:Taches:1"] .table-level-label').first();
       assert.equal(await taskTier.innerText(), 'N3');
       assert.equal(await taskTier.getAttribute('title'), 'Étape');
       const shape = await page.evaluate(() => {
@@ -169,10 +170,10 @@ const fixture = require('./timeline-fixture.cjs');
       assert.equal(await page.locator('#colorFieldSelect').inputValue(), 'status');
       const streams = page.locator('#timelineLevels input[value="2"]');
       await streams.uncheck();
-      assert.equal(await timeline.locator('.task-row.level-2').count(), 0);
+      assert.equal(await table.locator('tr.level-2').count(), 0);
       await milestone.waitFor();
       await streams.check();
-      assert.ok(await timeline.locator('.task-row.level-2').count());
+      assert.ok(await table.locator('tr.level-2').count());
       await page.locator('#colorFieldSelect').selectOption('level');
       assert.equal(await page.locator('#colorFieldSelect').inputValue(), 'level');
       if (width === 1440) {

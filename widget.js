@@ -92,7 +92,9 @@
       : LEVELS.find(info => info.level === level)?.label) || `Niveau ${level}`;
   }
   const alignedLayout = () => planningLayout && viewMode === "split" && planningWide.matches;
-  const tableExpansion = () => alignedLayout() ? expandedNodes : tableExpandedNodes;
+  const sharedTimelineRows = () => planningLayout && viewMode !== "table";
+  const tableExpansion = () => planningLayout ? expandedNodes : tableExpandedNodes;
+  const titleOnly = () => planningLayout && viewMode === "timeline";
   let timelineScopes = [];
   let projectFilter = { table: "", ids: [] };
   let tableSelection = new Set();
@@ -178,6 +180,16 @@
   const planningModeButtons = [...document.querySelectorAll("[data-planning-mode]")];
   const planningDisplay = document.querySelector(".planning-display");
   const projectPicker = document.getElementById("timelineProjectFilter");
+  const projectSelection = document.getElementById("timelineProjectSelection");
+  if (!projectPopup) {
+    window.workspaceReferencePicker.searchableSelect(projectSelection, {
+      label: "Sous-projet", listId: "timeline-project-options", floating: true,
+    });
+    document.addEventListener("pointerdown", event => {
+      if (!projectPicker.contains(event.target))
+        projectSelection.closest(".reference-picker").dispatchEvent(new Event("pickerclose"));
+    });
+  }
   const ganttBody = document.querySelector(".gantt-body");
 
   const dragState = {
@@ -990,17 +1002,16 @@
     const ids = selectedProjects();
     const label = levelLabel(1);
     projectPicker.hidden = !directMappingModeActive;
-    projectPicker.querySelector("summary").textContent = ids.length ? `${label} (${ids.length})` : label;
-    const clear = projectPicker.querySelector("[data-clear-projects]");
-    clear.textContent = "Tout afficher";
-    const list = projectPicker.querySelector(".project-options-list");
-    const markup = roots.map(node => `<label><input type="checkbox" value="${node.source.rowId}" ${ids.includes(node.source.rowId) ? "checked" : ""}> ${escapeHtml(node.label)}</label>`).join("");
-    if (markup !== list.dataset.options) {
-      const focused = list.contains(document.activeElement) ? document.activeElement.value : "";
-      list.innerHTML = markup || "Aucun projet disponible.";
-      list.dataset.options = markup;
-      if (focused) list.querySelector(`input[value="${focused}"]`)?.focus({ preventScroll: true });
+    const input = projectPicker.querySelector('input[role="combobox"]');
+    input.placeholder = label + " · Tous";
+    input.setAttribute("aria-label", label);
+    const markup = '<option value="">Tous</option>' + roots.map(node =>
+      `<option value="${node.source.rowId}">${escapeHtml(node.label)}</option>`).join("");
+    if (markup !== projectSelection.dataset.options) {
+      projectSelection.innerHTML = markup;
+      projectSelection.dataset.options = markup;
     }
+    for (const option of projectSelection.options) option.selected = ids.includes(Number(option.value));
   }
 
   function refreshTimelineRange(reset = false) {
@@ -1016,35 +1027,29 @@
   }
 
   function buildTracks() {
-    if (alignedLayout()) {
-      flatTracks = visibleTableRows().map(node => ({ kind: "node", node }));
+    const rows = visibleTableRows();
+    if (!titleOnly() || !compactChildren) {
+      flatTracks = rows.map(node => ({ kind: "node", node }));
       return flatTracks;
     }
-    const tracks = [];
     const lowest = displayLevels().at(-1)?.level;
-    function displayedChildren(node) {
-      return sortedTimelineChildren(node).filter(statusAvailable).flatMap(child =>
-        levelAvailable(child) ? [child] : displayedChildren(child));
+    const displayed = new Set(rows);
+    const groups = new Map(), membership = new Map();
+    for (const node of rows) {
+      if (node.level !== lowest || isNodeSelected(node.id)) continue;
+      const parent = ancestorChainForNode(node).slice(0, -1).reverse().find(ancestor => displayed.has(ancestor));
+      if (!parent) continue;
+      if (!groups.has(parent)) groups.set(parent, []);
+      groups.get(parent).push(node);
+      membership.set(node, parent);
     }
-    function walk(node) {
-      if (!statusAvailable(node)) return;
-      const children = displayedChildren(node);
-      if (!levelAvailable(node)) {
-        children.forEach(walk);
-        return;
-      }
-      tracks.push({ kind: "node", node });
-      if (!isNodeExpanded(node)) return;
-      const group = compactChildren ? children.filter(child => child.level === lowest && !isNodeSelected(child.id)) : [];
-      for (const child of children) {
-        if (group.length > 1 && group.includes(child)) {
-          if (child === group[0]) tracks.push({ kind: "compact", parent: node, nodes: group });
-        } else walk(child);
-      }
-    }
-    [...timelineScopes].sort(compareNodesForTimeline).forEach(walk);
-    flatTracks = tracks;
-    return tracks;
+    flatTracks = rows.flatMap(node => {
+      const parent = membership.get(node);
+      const group = groups.get(parent);
+      if (!group || group.length === 1) return [{ kind: "node", node }];
+      return group[0] === node ? [{ kind: "compact", parent, nodes: group }] : [];
+    });
+    return flatTracks;
   }
 
   function getNavigationBounds() {
@@ -2306,7 +2311,7 @@
       const row = document.createElement("div");
       row.className = "grid-row";
       if (planningLayout && tracks[t].node) row.classList.add(`planning-tier-${tracks[t].node.level}`);
-      if (alignedLayout() && tracks[t].node) {
+      if (sharedTimelineRows() && tracks[t].node) {
         row.dataset.nodeId = tracks[t].node.id;
         row.classList.toggle("selected", isNodeSelected(tracks[t].node.id));
       }
@@ -2847,7 +2852,7 @@
 
   function updateExpandAllButton() {
     for (const [button, nodes, expansion] of [
-      [expandAllBtn, scopedTimelineNodes(), expandedNodes],
+      [expandAllBtn, scopedTimelineNodes(), tableExpansion()],
       [tableExpandAllBtn, projectScopedNodes(), tableExpansion()]
     ]) {
       if (!button) continue;
@@ -2905,6 +2910,7 @@
     selectedNodeId = node.id;
     for (const ancestor of ancestorChainForNode(node).slice(0, -1)) tableExpansion()[ancestor.id] = true;
     TableView.renderTableView();
+    if (sharedTimelineRows()) renderTimelinePane();
     applyNodeSelectionClasses();
     hierarchyTableWrapEl?.querySelector(`tr[data-node-id="${CSS.escape(node.id)}"]`)?.scrollIntoView({ block: "nearest" });
     setDebugAction(`Sélection locale ${node.source.tableId || "source"}#${node.source.rowId ?? "?"}`);
@@ -2944,6 +2950,7 @@
       keepOrRecomputeVisibleRange();
     }
     if (viewMode !== "table") {
+      if (titleOnly() && compactChildren) renderTableView();
       renderTimelinePane();
       updateExpandAllButton();
       if (selectedNodeId) taskListEl.querySelector(`[data-node-id="${CSS.escape(nodeId)}"]`)?.scrollIntoView({ block: "nearest" });
@@ -2968,13 +2975,14 @@
         if (button.dataset.planningMode === "split") button.textContent = planningWide.matches ? "Côte à côte" : "Vue combinée";
       }
       ganttContainer.hidden = !showTimeline;
-      tableViewEl.hidden = !showTable;
+      tableViewEl.hidden = titleOnly() && ganttContainer.classList.contains("sidebar-collapsed");
       paneDivider.hidden = viewMode !== "split";
       tableToolbarActionsEl.hidden = !showTable;
       zoomControlsEl.closest(".timeline-toolbar").hidden = !showTimeline;
       for (const control of [toggleLabelsBtn, colorFieldSelect.parentElement]) control.hidden = !showTimeline;
       toggleLabelsBtn.textContent = labelsVisible ? "Masquer les libellés" : "Afficher les libellés";
-      for (const control of [expandAllBtn, toggleSidebarBtn]) control.hidden = !showTimeline || alignedLayout();
+      expandAllBtn.hidden = !showTimeline || showTable;
+      toggleSidebarBtn.hidden = !titleOnly();
       updateGroupingButton();
       tableFieldPickerEl.hidden = !showTable;
       paneDivider.setAttribute("aria-orientation", alignedLayout() ? "vertical" : "horizontal");
@@ -3167,6 +3175,7 @@
 
   function visibleTableFieldDefs() {
     const byField = new Map(allTableFieldDefs().map((field) => [field.field, field]));
+    if (titleOnly()) return [byField.get("name")];
     tableVisibleFields = sanitizeTableVisibleFields(tableVisibleFields);
     const leading = alignedLayout() ? ["name", "status"] : planningLayout ? ["name"] : [];
     const fields = [...new Set(leading.filter(field => tableVisibleFields.includes(field)).concat(tableVisibleFields))];
@@ -3239,20 +3248,24 @@
     if (!hierarchyTableWrapEl) return;
     const restoreResizeFocus = hierarchyTableWrapEl.contains(document.activeElement)
       && document.activeElement.matches(".table-title-resize");
-    const rows = visibleTableRows();
+    const tracks = titleOnly() && compactChildren ? buildTracks() : null;
+    const rows = tracks ? tracks.flatMap(track => track.node ? [track.node] : []) : visibleTableRows();
     renderTableFieldSelect();
     if (taskCountEl) taskCountEl.textContent = `${scopedTimelineNodes().length} élément(s)`;
-    if (!rows.length) {
+    if (!rows.length && !tracks?.length) {
       hierarchyTableWrapEl.innerHTML = '<div class="table-empty">Aucun élément à afficher.</div>';
       return;
     }
     scheduleTableReferenceRefresh(rows);
     tableColumnFilters = sanitizeTableColumnFilters(tableColumnFilters);
     const tableFields = visibleTableFieldDefs();
-    const showActions = !planningLayout || !projectPopup;
+    const showActions = !titleOnly() && (!planningLayout || !projectPopup);
     const actionsHeader = planningLayout ? "<th>Actions</th>" : '<th style="width:180px">Actions</th>';
     const header = tableFields.map(renderTableHeaderCell).join("") + (showActions ? actionsHeader : "");
-    const body = rows.map((node) => {
+    const body = (tracks || rows.map(node => ({ node }))).map(track => {
+      if (track.kind === "compact")
+        return `<tr class="compact-row level-${track.nodes[0].level}"><td class="table-title-cell">${track.nodes.length} élément(s) regroupé(s)</td></tr>`;
+      const { node } = track;
       const color = getColorForNode(node);
       const depth = visibleDepth(node);
       const pad = planningLayout ? 6 + depth * 6 : 10 + depth * 24;
@@ -3280,7 +3293,7 @@
       return `<tr class="level-${node.level}${isNodeSelected(node.id) ? " selected" : ""}" data-node-id="${escapeHtml(node.id)}">${cells.join("")}${showActions ? `<td class="table-actions-cell">${addAction}${deleteAction}</td>` : ""}</tr>`;
     }).join("");
     if (planningLayout) {
-      hierarchyTableWrapEl.style.setProperty("--table-title-width", `${tableTitleWidth}px`);
+      tableViewEl.style.setProperty("--table-title-width", `${tableTitleWidth}px`);
     }
     hierarchyTableWrapEl.innerHTML = `<table class="hierarchy-table"><thead><tr>${header}</tr></thead><tbody>${body}</tbody></table>`;
     if (restoreResizeFocus) hierarchyTableWrapEl.querySelector(".table-title-resize")?.focus({ preventScroll: true });
@@ -3295,7 +3308,7 @@
     let drag;
     const update = width => {
       tableTitleWidth = clampTitleWidth(width);
-      table.style.setProperty("--table-title-width", `${tableTitleWidth}px`);
+      tableViewEl.style.setProperty("--table-title-width", `${tableTitleWidth}px`);
       table.querySelector(".table-title-resize")?.setAttribute("aria-valuenow", String(tableTitleWidth));
     };
     table.addEventListener("pointerdown", event => {
@@ -3312,7 +3325,10 @@
       const initial = drag.width;
       drag = null;
       if (!commit) update(initial);
-      else if (tableTitleWidth !== initial) saveState();
+      else if (tableTitleWidth !== initial) {
+        if (titleOnly()) renderTimelinePane();
+        saveState();
+      }
     };
     table.addEventListener("pointerup", event => finish(event, true));
     table.addEventListener("pointercancel", event => finish(event, false));
@@ -3323,6 +3339,7 @@
       if (!Object.hasOwn(widths, event.key)) return;
       event.preventDefault();
       update(widths[event.key]);
+      if (titleOnly()) renderTimelinePane();
       saveState();
     });
   }
@@ -3422,7 +3439,8 @@
 
   function renderTimelinePane() {
     if (!allRecords.length) return;
-    TimelineView.renderTaskList();
+    if (!planningLayout) TimelineView.renderTaskList();
+    else buildTracks();
     if (!timelineScopes.length) {
       resetTimelineViewportForNoDateRange();
       timelineGridEl.innerHTML = '<div class="empty">Aucun projet à afficher avec les filtres actuels.</div>';
@@ -3435,7 +3453,7 @@
       TimelineView.buildHeaders();
       TimelineView.renderTimeline();
     }
-    if (alignedLayout()) {
+    if (sharedTimelineRows()) {
       document.body.style.setProperty("--planning-axis-height", `${timelineHeaderEl.parentElement.offsetHeight}px`);
       document.body.style.setProperty("--planning-legend-height", `${ganttContainer.querySelector(".legend").offsetHeight}px`);
       ganttBody.scrollTop = hierarchyTableWrapEl.scrollTop;
@@ -3472,8 +3490,8 @@
     const shouldExpand = !parents.every((node) => isNodeExpanded(node, expansion));
     for (const node of parents) expansion[node.id] = shouldExpand;
     saveState();
-    if (inTable) renderTableView();
-    if (!inTable || alignedLayout()) renderTimelinePane();
+    if (inTable || sharedTimelineRows()) renderTableView();
+    if (sharedTimelineRows() || !inTable) renderTimelinePane();
     updateExpandAllButton();
   }
 
@@ -3506,7 +3524,7 @@
         delete tableColumnFilters[filterAll.dataset.tableFilterAll];
         saveState();
         renderTableView();
-        if (alignedLayout()) renderTimelinePane();
+        if (sharedTimelineRows()) renderTimelinePane();
         return;
       }
 
@@ -3516,7 +3534,7 @@
         delete tableColumnFilters[filterClear.dataset.tableFilterClear];
         saveState();
         renderTableView();
-        if (alignedLayout()) renderTimelinePane();
+        if (sharedTimelineRows()) renderTimelinePane();
         return;
       }
 
@@ -3535,7 +3553,7 @@
         expansion[node.id] = !isNodeExpanded(node, expansion);
         saveState();
         renderTableView();
-        if (alignedLayout()) renderTimelinePane();
+        if (sharedTimelineRows()) renderTimelinePane();
         updateExpandAllButton();
         return;
       }
@@ -3587,7 +3605,7 @@
         openTableFilterField = field;
         saveState();
         renderTableView();
-        if (alignedLayout()) renderTimelinePane();
+        if (sharedTimelineRows()) renderTimelinePane();
         return;
       }
 
@@ -3707,7 +3725,7 @@
   if (planningLayout) {
     for (const [source, target] of [[hierarchyTableWrapEl, ganttBody], [ganttBody, hierarchyTableWrapEl]]) {
       source.addEventListener("scroll", () => {
-        if (alignedLayout() && target.scrollTop !== source.scrollTop) target.scrollTop = source.scrollTop;
+        if (sharedTimelineRows() && target.scrollTop !== source.scrollTop) target.scrollTop = source.scrollTop;
       }, { passive: true });
     }
   }
@@ -3824,7 +3842,8 @@
   todayBtn.addEventListener("click", () => { setVisibleRangeForZoom(); saveState(); renderTimelinePane(); });
   toggleSidebarBtn.addEventListener("click", () => {
     const collapsed = ganttContainer.classList.toggle("sidebar-collapsed");
-    toggleSidebarBtn.textContent = collapsed ? "Afficher liste" : "Masquer liste";
+    toggleSidebarBtn.textContent = collapsed ? "Afficher la liste" : "Masquer la liste";
+    if (planningLayout) render();
   });
   timelineShowClosed?.addEventListener("change", () => {
     showClosed = timelineShowClosed.checked;
@@ -3858,7 +3877,7 @@
     compactChildren = !compactChildren;
     updateGroupingButton();
     saveState();
-    renderTimelinePane();
+    render();
   });
   toggleDateEditBtn.addEventListener("click", toggleEditing);
   document.getElementById("timelineRefresh")?.addEventListener("click", () => scheduleDirectMappingRefresh("write"));
@@ -3910,10 +3929,10 @@
     pruneHiddenTableFilters();
     saveState();
     renderTableView();
-    if (alignedLayout()) renderTimelinePane();
+    if (sharedTimelineRows()) renderTimelinePane();
   });
   document.addEventListener("click", (e) => {
-    for (const picker of [planningDisplay, projectPicker])
+    for (const picker of [planningDisplay])
       if (picker.open && !picker.contains(e.target)) picker.open = false;
     if (!hierarchyTableWrapEl?.contains(e.target)) {
       openTableFilterField = null;
@@ -3925,7 +3944,7 @@
     tableFieldPickerEl?.classList.remove("open");
   });
   function positionToolbarMenus() {
-    for (const picker of [planningDisplay, projectPicker]) {
+    for (const picker of [planningDisplay]) {
       if (!picker.open) continue;
       const bounds = picker.getBoundingClientRect();
       const options = picker.querySelector(".display-options");
@@ -3934,7 +3953,7 @@
       options.style.maxHeight = `${Math.max(80, innerHeight - bounds.bottom - 13)}px`;
     }
   }
-  for (const picker of [planningDisplay, projectPicker]) {
+  for (const picker of [planningDisplay]) {
     picker.addEventListener("toggle", positionToolbarMenus);
     picker.addEventListener("keydown", event => {
       if (event.key !== "Escape" || !picker.open) return;
@@ -3952,14 +3971,9 @@
     positionToolbarMenus();
     saveState();
   }
-  projectPicker.addEventListener("change", event => {
-    if (!event.target.matches("input")) return;
-    const id = Number(event.target.value);
-    const ids = selectedProjects().filter(value => value !== id);
-    if (event.target.checked) ids.push(id);
-    changeProjectFilter(ids);
-  });
-  projectPicker.querySelector("[data-clear-projects]").addEventListener("click", () => changeProjectFilter([]));
+  projectSelection.addEventListener("change", () => changeProjectFilter(
+    [...projectSelection.selectedOptions].filter(option => option.value).map(option => Number(option.value)),
+  ));
   document.querySelector(".planning-controls").addEventListener("scroll", positionToolbarMenus);
   window.addEventListener("resize", () => {
     positionToolbarMenus();
