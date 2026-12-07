@@ -2630,7 +2630,9 @@ const fixture = require("../demo.json");
   const dependency = page.locator(
     '#detail [data-tree-kind=streams][data-tree-id="1"]',
   );
-  await dependency.locator(":scope > .tree-row > .fold").click();
+  const dependencyFold = dependency.locator(":scope > .tree-row > .fold");
+  if ((await dependencyFold.getAttribute("aria-expanded")) === "false") await dependencyFold.click();
+  await page.locator("#detail").evaluate(element => { element.scrollTop = 100; });
   const child = dependency.locator('[data-kind=tasks][data-id="1"]');
   await child.scrollIntoViewIfNeeded();
   await page.locator("#list").evaluate((el) => (el.scrollTop = 210));
