@@ -1237,7 +1237,7 @@
       .touch-editor .tooltip-icon { width: 36px; height: 36px; }
     </style>
     <link rel="stylesheet" href="form-theme.css?v=20261114-control-contrast" />
-    <link rel="stylesheet" href="timeline-layout.css?v=20261202-plain-status" />
+    <link rel="stylesheet" href="timeline-layout.css?v=20261207-display-options" />
     <link rel="stylesheet" href="workspace-header.css?v=20261202-inline-commands" />
   </head>
 
@@ -1291,7 +1291,7 @@
         </div>
         <div class="current-period" id="currentPeriod">–</div>
       </div>
-      <button class="btn btn-small" id="toggleLabelsBtn" type="button">Masquer les libellés</button>
+      <button class="btn btn-small" id="expandAllBtn" type="button">Tout déplier</button>
       <div class="planning-history" role="group" aria-label="Historique des modifications">
         <button class="btn btn-small" id="timelineUndo" type="button" aria-label="Annuler la dernière modification" title="Annuler la dernière modification" disabled>↶</button>
         <button class="btn btn-small" id="timelineRedo" type="button" aria-label="Rétablir la dernière modification" title="Rétablir la dernière modification" disabled>↷</button>
@@ -1299,19 +1299,19 @@
       <details class="planning-display">
         <summary>Affichage</summary>
         <div class="display-options">
+          <fieldset id="timelineLevels" hidden><legend>Niveaux affichés</legend><div></div></fieldset>
           <div class="control"><label for="colorFieldSelect">Couleur par</label><select id="colorFieldSelect"></select></div>
           <label><input id="timelineShowClosed" type="checkbox" /> Afficher terminés et annulés</label>
-          <fieldset id="timelineLevels" hidden><legend>Niveaux affichés</legend><div></div></fieldset>
-          <div class="timeline-sort-control">
-            <label for="projectSortSelect">Projets</label><select id="projectSortSelect"></select>
-            <label for="timelineDateSortSelect">Niveaux inférieurs</label><select id="timelineDateSortSelect"></select>
-          </div>
+          <fieldset class="timeline-sort-control"><legend>Tri</legend>
+            <div><label for="projectSortSelect">Niveau 1</label><select id="projectSortSelect"></select></div>
+            <div><label for="timelineDateSortSelect">Niveaux 2 et suivants</label><select id="timelineDateSortSelect"></select></div>
+          </fieldset>
           <div class="control table-field-picker" id="tableFieldPicker">
             <label for="tableFieldSelectBtn">Colonnes</label>
             <button class="select-like-button" id="tableFieldSelectBtn" type="button" aria-haspopup="true" aria-expanded="false">Choisir</button>
             <div class="table-field-options" id="tableFieldSelect" role="menu" hidden></div>
           </div>
-          <button class="btn btn-small" id="expandAllBtn" type="button">Tout déplier</button>
+          <button class="btn btn-small" id="toggleLabelsBtn" type="button">Masquer les libellés</button>
           <button class="btn btn-small" id="toggleSidebarBtn" type="button">Masquer la liste</button>
           <button class="btn btn-small" id="groupChildrenBtn" type="button">Regrouper les niveaux inférieurs</button>
         </div>
@@ -1396,6 +1396,6 @@
     <script src="hierarchy-sort.js?v=20261113-sorting"></script>
     <script src="timeline-popup.js?v=20261201-integration"></script>
     <script src="status-catalog.js?v=20261202-plain-status"></script>
-    <script src="widget.js?v=20261207-timeline-levels-{{ site.github.build_revision }}"></script>
+    <script src="widget.js?v=20261207-display-options-{{ site.github.build_revision }}"></script>
   </body>
 </html>

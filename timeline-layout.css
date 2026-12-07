@@ -41,7 +41,8 @@
   border-radius: 7px;
   box-shadow: 0 6px 18px #23334a26;
 }
-.display-options .timeline-sort-control { flex-wrap: wrap; padding: 0; }
+.display-options .timeline-sort-control { display: grid; width: 100%; gap: 5px; padding: 4px 8px 7px; border: 1px solid var(--border); border-radius: 5px; }
+.timeline-sort-control > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 6px; }
 .table-toolbar-actions { padding: 6px 12px 0; }
 .planning-panes #tableView, .planning-panes #ganttContainer { min-width: 0; }
 .planning-panes #ganttContainer { border: 1px solid var(--border); border-radius: 6px; }

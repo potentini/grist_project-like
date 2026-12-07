@@ -929,6 +929,18 @@
     return ancestorChainForNode(node).slice(0, -1).filter(levelAvailable).length;
   }
 
+  function displayLevels() {
+    return availableLevels().filter(({ level }) => visibleLevels.has(level));
+  }
+
+  function updateGroupingButton() {
+    const levels = displayLevels();
+    const lowest = levels.at(-1)?.level;
+    groupChildrenBtn.hidden = !lowest || levels.length < 2 || viewMode === "table" || alignedLayout();
+    groupChildrenBtn.textContent = `${levelLabel(lowest)} : ${compactChildren ? "une ligne par parent" : "une ligne par élément"}`;
+    groupChildrenBtn.setAttribute("aria-pressed", String(compactChildren));
+  }
+
   function renderLevelOptions() {
     const levels = availableLevels();
     const markup = levels.map(({ level }) =>
@@ -981,20 +993,25 @@
       return flatTracks;
     }
     const tracks = [];
+    const lowest = displayLevels().at(-1)?.level;
+    function displayedChildren(node) {
+      return sortedTimelineChildren(node).filter(statusAvailable).flatMap(child =>
+        levelAvailable(child) ? [child] : displayedChildren(child));
+    }
     function walk(node) {
       if (!statusAvailable(node)) return;
-      const children = sortedTimelineChildren(node).filter(statusAvailable);
+      const children = displayedChildren(node);
       if (!levelAvailable(node)) {
         children.forEach(walk);
         return;
       }
       tracks.push({ kind: "node", node });
       if (!isNodeExpanded(node)) return;
-      if (compactChildren && children.length && children.every((c) => !c.children.length && !isNodeSelected(c.id))) {
-        const visibleChildren = children.filter(levelAvailable);
-        if (visibleChildren.length) tracks.push({ kind: "compact", parent: node, nodes: visibleChildren });
-      } else {
-        children.forEach(walk);
+      const group = compactChildren ? children.filter(child => child.level === lowest && !isNodeSelected(child.id)) : [];
+      for (const child of children) {
+        if (group.length > 1 && group.includes(child)) {
+          if (child === group[0]) tracks.push({ kind: "compact", parent: node, nodes: group });
+        } else walk(child);
       }
     }
     [...timelineScopes].sort(compareNodesForTimeline).forEach(walk);
@@ -1266,7 +1283,7 @@
     for (const track of tracks) {
       if (track.kind === "compact") {
         const row = document.createElement("div");
-        row.className = `task-row child-row level-${Math.min(3, track.parent.level + 1)} compact-row`;
+        row.className = `task-row child-row level-${track.nodes[0].level} compact-row`;
         row.style.paddingLeft = `${planningLayout ? 8 + track.parent.level * 7 : 16 + track.parent.level * 18}px`;
         row.innerHTML = `<div class="task-info"><div class="task-name">${track.nodes.length} élément(s) regroupé(s)</div><div class="task-meta">${track.parent.label}</div></div>`;
         taskListEl.appendChild(row);
@@ -2907,6 +2924,7 @@
   }
 
   function updateTimelineDateSortSelect() {
+    document.querySelector('label[for="projectSortSelect"]').textContent = levelLabel(1);
     for(const [id,scope] of [['projectSortSelect','projects'],['timelineDateSortSelect','children']]) {
       const select=document.getElementById(id);if(!select)continue;
       select.innerHTML=HierarchySort.options.map(([key,label])=>`<option value="${key}" ${key==='priority' && !(scope==='projects'?[1]:LEVELS.filter(l=>l.level>1).map(l=>l.level)).some(level=>directMappingConfig.levels[level]?.priorityCol)?'disabled':''}>${label}</option>`).join('');select.value=hierarchySort[scope];
@@ -2928,7 +2946,8 @@
       zoomControlsEl.closest(".timeline-toolbar").hidden = !showTimeline;
       for (const control of [toggleLabelsBtn, colorFieldSelect.parentElement]) control.hidden = !showTimeline;
       toggleLabelsBtn.textContent = labelsVisible ? "Masquer les libellés" : "Afficher les libellés";
-      for (const control of [expandAllBtn, toggleSidebarBtn, groupChildrenBtn]) control.hidden = !showTimeline || alignedLayout();
+      for (const control of [expandAllBtn, toggleSidebarBtn]) control.hidden = !showTimeline || alignedLayout();
+      updateGroupingButton();
       tableFieldPickerEl.hidden = !showTable;
       paneDivider.setAttribute("aria-orientation", alignedLayout() ? "vertical" : "horizontal");
       paneDivider.setAttribute("aria-label", alignedLayout() ? "Largeur du tableau" : "Hauteur du tableau");
@@ -3808,7 +3827,7 @@
   });
   groupChildrenBtn.addEventListener("click", () => {
     compactChildren = !compactChildren;
-    groupChildrenBtn.textContent = compactChildren ? "Niveaux bas : 1 ligne" : "Niveaux bas : multi-lignes";
+    updateGroupingButton();
     saveState();
     renderTimelinePane();
   });
@@ -4059,7 +4078,7 @@
 
   updateEditButtons();
   toggleLabelsBtn.textContent = labelsVisible ? "Masquer labels" : "Afficher labels";
-  groupChildrenBtn.textContent = compactChildren ? "Niveaux bas : 1 ligne" : "Niveaux bas : multi-lignes";
+  updateGroupingButton();
   updateExpandAllButton();
   updateZoomButtons();
 
