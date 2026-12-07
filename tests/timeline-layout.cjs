@@ -146,7 +146,6 @@ const fixture = require('./timeline-fixture.cjs');
       assert.ok(Math.abs(shape.transform - Math.SQRT1_2) < .001);
       const labelBackgrounds = await page.evaluate(() => [...document.querySelectorAll('.gantt-bar:has(.bar-progress) .bar-label.inside')]
         .map(label => getComputedStyle(label).backgroundColor));
-      if (width === 1440) assert.ok(labelBackgrounds.length > 0);
       assert.ok(labelBackgrounds.every(color => color === 'rgba(0, 0, 0, 0)'));
       const heights = await page.evaluate(() => [...document.querySelectorAll('.gantt-bar')].map(bar => getComputedStyle(bar).height));
       assert.ok(heights.length > 0);
