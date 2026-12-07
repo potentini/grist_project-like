@@ -17,20 +17,32 @@
   overflow: hidden;
   padding: 8px;
 }
-.planning-tools, .planning-modes, .planning-history { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.planning-tools, .planning-controls, .planning-project-controls,
+.planning-modes, .planning-history { display: flex; align-items: center; gap: 6px; }
+.planning-tools { flex: 0 0 auto; padding: 4px 8px; }
+.planning-controls { flex: 1 1 auto; min-width: 0; overflow-x: auto; white-space: nowrap; padding-block: 2px; }
+.planning-controls > *, .planning-project-controls { flex: 0 0 auto; }
+.planning-project-controls { margin-inline-start: auto; white-space: nowrap; }
+html[data-project-popup] .planning-project-controls, #timelineProjectFilter[hidden] { display: none; }
+.planning-tools .timeline-toolbar { flex-wrap: nowrap; }
+.project-options-list { display: grid; gap: 5px; width: 100%; }
+.project-options-list label { display: flex; align-items: flex-start; gap: 5px; white-space: normal; }
+.planning-project-controls summary { max-width: 38vw; overflow: hidden; text-overflow: ellipsis; }
+.planning-project-controls #tableAddLevel1Btn { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
 .planning-modes .btn[aria-pressed="true"] { color: var(--primary); background: #edf1ff; border-color: #a7b3ed; font-weight: 700; }
-.header .btn, .planning-tools .btn, .planning-display summary { border-radius: 6px; box-shadow: none; }
+.header .btn, .planning-tools .btn, :is(.planning-display, .project-filter) summary { border-radius: 6px; box-shadow: none; }
 .timeline-toolbar { padding: 0; gap: 5px 8px; }
 .planning-diagnostics { order: 2; flex: 1 0 100%; }
 .planning-diagnostics:not(:has(#mappingPanel:not([hidden]), #debugPanel:not([hidden]))) { display: none; }
 .planning-display { position: relative; }
-.planning-display summary { cursor: pointer; border: 1px solid var(--border); padding: 5px 8px; font-size: .79rem; }
-.planning-display[open] summary { color: var(--primary); background: #edf1ff; }
+:is(.planning-display, .project-filter) summary { cursor: pointer; border: 1px solid var(--border); padding: 5px 8px; font-size: .79rem; }
+:is(.planning-display, .project-filter)[open] summary { color: var(--primary); background: #edf1ff; }
 .display-options {
-  position: absolute;
+  position: fixed;
   z-index: 20;
-  inset: calc(100% + 5px) auto auto 0;
-  transform: translateX(var(--display-shift, 0px));
+  box-sizing: border-box;
+  white-space: normal;
+  overflow: auto;
   display: grid;
   justify-items: start;
   width: min(310px, calc(100vw - 24px));
@@ -43,7 +55,8 @@
 }
 .display-options .timeline-sort-control { display: grid; width: 100%; gap: 5px; padding: 4px 8px 7px; border: 1px solid var(--border); border-radius: 5px; }
 .timeline-sort-control > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 6px; }
-.table-toolbar-actions { padding: 6px 12px 0; }
+.table-toolbar-actions { padding: 0; flex-wrap: nowrap; }
+.display-options #tableFieldSelect { position: static; }
 .planning-panes #tableView, .planning-panes #ganttContainer { min-width: 0; }
 .planning-panes #ganttContainer { border: 1px solid var(--border); border-radius: 6px; }
 .planning-panes #hierarchyTableWrap { margin: 0; border-radius: 6px; box-shadow: none; height: 100%; }
@@ -117,13 +130,11 @@ html[data-project-popup] :is(#tableAddLevel1Btn,.table-actions-cell,#toggleMappi
 @media (max-width: 700px) {
   .planning-panes { padding: 5px; }
   .planning-tools { padding-inline: 8px; }
-  .planning-tools .timeline-toolbar { order: 2; width: 100%; }
   .planning-display { position: static; }
-  .display-options { inset: auto 8px auto auto; transform: none; }
   .gantt-container .task-list, .gantt-container .task-list-header { width: 150px; min-width: 150px; }
 }
 @media (pointer: coarse) {
-  .header .btn, .planning-tools .btn, .planning-display summary { min-height: 38px; }
+  .header .btn, .planning-tools .btn, :is(.planning-display, .project-filter) summary { min-height: 38px; }
   .hierarchy-table th:has(.table-title-resize) { padding-inline-end: 25px; }
   .table-title-resize { width: 22px; }
 }

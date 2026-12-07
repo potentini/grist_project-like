@@ -241,6 +241,8 @@ La saisie accepte le point et la virgule, de 0 à 1 ou de 0 à 100 selon la base
 
 ## Timeline du projet dans le suivi
 
+Dans la vue générale, le sélecteur de projets permet de filtrer plusieurs sous-projets à la fois. Il s’applique aux modes **Table**, **Timeline** et **Côte à côte**. Avec **Tout afficher**, les trois modes couvrent l’ensemble des projets.
+
 Les timelines générale et projet utilisent le **Statut** comme critère de couleur par défaut. Le sélecteur de couleur permet toujours de choisir un autre critère ; les choix déjà enregistrés sont conservés.
 
 **Table / Timeline** reprend la navigation du suivi. Les modes **Côte à côte**, **Table** et **Timeline** utilisent une commande **Édition** commune. Dans le mode combiné sur écran large, les lignes de la table et du calendrier sont alignées et défilent ensemble. Sélectionner une tâche partagée souligne ses apparitions dans les deux volets. Le menu **Affichage** regroupe le tri, la couleur, les colonnes et les **Niveaux affichés**. Masquer un niveau conserve les descendants des niveaux cochés. **Masquer les libellés** et **Afficher les libellés** s’appliquent aux barres et aux jalons. Les barres ont une épaisseur uniforme et les jalons gardent leur forme de losange. Sur écran tactile, un appui court ouvre les propriétés et un appui long prépare le déplacement ou le redimensionnement.

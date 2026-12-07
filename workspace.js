@@ -6093,7 +6093,7 @@
       $("timelineTitle").textContent =
         "Timeline — " + title("projects", project);
       $("timelineFrame").src =
-        "timeline.html?projectPopup=1&v=20261207-display-options";
+        "timeline.html?projectPopup=1&v=20261207-project-filter";
       $("projectTimeline").showModal();
     },
     true,

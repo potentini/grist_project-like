@@ -94,6 +94,7 @@
   const alignedLayout = () => planningLayout && viewMode === "split" && planningWide.matches;
   const tableExpansion = () => alignedLayout() ? expandedNodes : tableExpandedNodes;
   let timelineScopes = [];
+  let projectFilter = { table: "", ids: [] };
   let tableSelection = new Set();
   let tableSelectionAnchor = null;
   let timelineSortField = "default";
@@ -176,6 +177,7 @@
   const zoomControlsEl = document.querySelector(".zoom-controls");
   const planningModeButtons = [...document.querySelectorAll("[data-planning-mode]")];
   const planningDisplay = document.querySelector(".planning-display");
+  const projectPicker = document.getElementById("timelineProjectFilter");
   const ganttBody = document.querySelector(".gantt-body");
 
   const dragState = {
@@ -211,6 +213,7 @@
       ...(planningLayout ? { planningLayoutVersion: 1, tableTitleWidth, showClosed } : {}),
       colorField,
       visibleLevels: [...visibleLevels],
+      projectFilter,
       labelsVisible,
       compactChildren,
       allowEditing,
@@ -232,6 +235,8 @@
     const { includeViewMode = true } = options;
     zoomMode = s.rangeLayoutVersion === 2 && ZOOMS[s.zoomMode] ? s.zoomMode : "all";
     if (s.colorField) colorField = s.colorField;
+    if (includeViewMode && !projectPopup)
+      projectFilter = { table: s.projectFilter?.table || "", ids: Array.isArray(s.projectFilter?.ids) ? s.projectFilter.ids : [] };
     if (Array.isArray(s.visibleLevels))
       visibleLevels = new Set(LEVELS.map(({ level }) => level).filter(level => s.visibleLevels.includes(level)));
     if (typeof s.labelsVisible === "boolean") labelsVisible = s.labelsVisible;
@@ -965,18 +970,41 @@
     return nodes;
   }
 
+  function selectedProjects() {
+    return projectFilter.table === directMappingConfig.levels[1]?.tableId ? projectFilter.ids : [];
+  }
+
+  function projectScopedRoots() {
+    const ids = selectedProjects();
+    return ids.length ? treeRoots.filter(node => node.level === 1 && ids.includes(node.source.rowId)) : treeRoots;
+  }
+
+  function projectScopedNodes() {
+    const roots = new Set(projectScopedRoots());
+    return allRecords.filter(node => roots.has(ancestorChainForNode(node)[0]));
+  }
+
+  function renderProjectPicker() {
+    if (projectPopup) return;
+    const roots = treeRoots.filter(node => node.level === 1).sort((a, b) => a.label.localeCompare(b.label, "fr", { numeric: true }));
+    const ids = selectedProjects();
+    const label = levelLabel(1);
+    projectPicker.hidden = !directMappingModeActive;
+    projectPicker.querySelector("summary").textContent = ids.length ? `${label} (${ids.length})` : label;
+    const clear = projectPicker.querySelector("[data-clear-projects]");
+    clear.textContent = "Tout afficher";
+    const list = projectPicker.querySelector(".project-options-list");
+    const markup = roots.map(node => `<label><input type="checkbox" value="${node.source.rowId}" ${ids.includes(node.source.rowId) ? "checked" : ""}> ${escapeHtml(node.label)}</label>`).join("");
+    if (markup !== list.dataset.options) {
+      const focused = list.contains(document.activeElement) ? document.activeElement.value : "";
+      list.innerHTML = markup || "Aucun projet disponible.";
+      list.dataset.options = markup;
+      if (focused) list.querySelector(`input[value="${focused}"]`)?.focus({ preventScroll: true });
+    }
+  }
+
   function refreshTimelineRange(reset = false) {
-    const roots = new Set();
-    for (const id of tableSelection) {
-      const root = ancestorChainForNode(nodeById.get(id))[0];
-      if (root && statusAvailable(root)) roots.add(root);
-    }
-    if (!roots.size) {
-      const first = treeRoots.filter(node => statusAvailable(node) &&
-        (levelAvailable(node) || hasVisibleTimelineDescendants(node))).sort(sortNodes)[0];
-      if (first) roots.add(first);
-    }
-    const nextScopes = (alignedLayout() ? treeRoots.filter(statusAvailable) : [...roots]).sort(compareNodesForTimeline);
+    const nextScopes = projectScopedRoots().filter(statusAvailable).sort(compareNodesForTimeline);
     reset ||= nextScopes.length !== timelineScopes.length
       || nextScopes.some((root, index) => root.id !== timelineScopes[index].id);
     timelineScopes = nextScopes;
@@ -2820,7 +2848,7 @@
   function updateExpandAllButton() {
     for (const [button, nodes, expansion] of [
       [expandAllBtn, scopedTimelineNodes(), expandedNodes],
-      [tableExpandAllBtn, allRecords, tableExpansion()]
+      [tableExpandAllBtn, projectScopedNodes(), tableExpansion()]
     ]) {
       if (!button) continue;
       const parents = nodes.filter(node => levelAvailable(node) && hasVisibleTimelineDescendants(node));
@@ -3065,7 +3093,7 @@
         if (expanded || hasLinkedSelectionInSubtree(child)) walk(child);
       }
     }
-    [...treeRoots].sort(alignedLayout() ? compareNodesForTimeline : sortNodes).forEach(walk);
+    [...projectScopedRoots()].sort(alignedLayout() ? compareNodesForTimeline : sortNodes).forEach(walk);
     return rows;
   }
 
@@ -3368,6 +3396,7 @@
   function render() {
     if (timelineShowClosed) timelineShowClosed.checked = showClosed;
     renderLevelOptions();
+    renderProjectPicker();
     document.getElementById("actionLegend").hidden = !projectPopup || !visibleLevels.has(4) ||
       !availableLevels().some(({ level }) => level === 4);
     updateZoomButtons();
@@ -3396,7 +3425,7 @@
     TimelineView.renderTaskList();
     if (!timelineScopes.length) {
       resetTimelineViewportForNoDateRange();
-      timelineGridEl.innerHTML = '<div class="empty">Sélectionnez une ligne dans la table pour afficher sa timeline.</div>';
+      timelineGridEl.innerHTML = '<div class="empty">Aucun projet à afficher avec les filtres actuels.</div>';
     } else if (!scopedTimelineNodes().length) {
       resetTimelineViewportForNoDateRange();
       timelineGridEl.innerHTML = '<div class="empty">Aucun élément aux niveaux affichés.</div>';
@@ -3437,7 +3466,7 @@
   }
 
   function toggleAllNodes(inTable) {
-    const nodes = inTable ? allRecords : scopedTimelineNodes();
+    const nodes = inTable ? projectScopedNodes() : scopedTimelineNodes();
     const expansion = inTable ? tableExpansion() : expandedNodes;
     const parents = nodes.filter(node => levelAvailable(node) && hasVisibleTimelineDescendants(node));
     const shouldExpand = !parents.every((node) => isNodeExpanded(node, expansion));
@@ -3853,7 +3882,7 @@
   expandAllBtn.addEventListener("click", () => toggleAllNodes(false));
   tableExpandAllBtn?.addEventListener("click", () => toggleAllNodes(true));
   document.getElementById("tableSelectAllBtn")?.addEventListener("click", () => {
-    const rows = hasActiveTableFilters() ? allRecords.filter(nodeMatchesTableFilters) : allRecords;
+    const rows = projectScopedNodes().filter(node => !hasActiveTableFilters() || nodeMatchesTableFilters(node));
     if (!rows.length) return;
     tableSelection = new Set(rows.map((node) => node.id));
     tableSelectionAnchor = null;
@@ -3884,7 +3913,8 @@
     if (alignedLayout()) renderTimelinePane();
   });
   document.addEventListener("click", (e) => {
-    if (planningDisplay?.open && !planningDisplay.contains(e.target)) planningDisplay.open = false;
+    for (const picker of [planningDisplay, projectPicker])
+      if (picker.open && !picker.contains(e.target)) picker.open = false;
     if (!hierarchyTableWrapEl?.contains(e.target)) {
       openTableFilterField = null;
       if (hierarchyTableWrapEl?.querySelector(".table-column-filter.open")) renderTableView();
@@ -3894,21 +3924,45 @@
     if (tableFieldSelect) tableFieldSelect.hidden = true;
     tableFieldPickerEl?.classList.remove("open");
   });
-  planningDisplay?.addEventListener("keydown", event => {
-    if (event.key !== "Escape" || !planningDisplay.open) return;
-    event.preventDefault();
-    planningDisplay.open = false;
-    planningDisplay.querySelector("summary").focus();
-  });
-  function positionPlanningDisplay() {
-    if (!planningDisplay?.open) return;
-    const options = planningDisplay.querySelector(".display-options");
-    const shift = Math.min(0, innerWidth - 8 - planningDisplay.getBoundingClientRect().left - options.offsetWidth);
-    options.style.setProperty("--display-shift", `${shift}px`);
+  function positionToolbarMenus() {
+    for (const picker of [planningDisplay, projectPicker]) {
+      if (!picker.open) continue;
+      const bounds = picker.getBoundingClientRect();
+      const options = picker.querySelector(".display-options");
+      options.style.left = `${Math.max(8, Math.min(bounds.left, innerWidth - options.offsetWidth - 8))}px`;
+      options.style.top = `${bounds.bottom + 5}px`;
+      options.style.maxHeight = `${Math.max(80, innerHeight - bounds.bottom - 13)}px`;
+    }
   }
-  planningDisplay?.addEventListener("toggle", positionPlanningDisplay);
+  for (const picker of [planningDisplay, projectPicker]) {
+    picker.addEventListener("toggle", positionToolbarMenus);
+    picker.addEventListener("keydown", event => {
+      if (event.key !== "Escape" || !picker.open) return;
+      event.preventDefault();
+      picker.open = false;
+      picker.querySelector("summary").focus();
+    });
+  }
+  function changeProjectFilter(ids) {
+    projectFilter = { table: directMappingConfig.levels[1]?.tableId || "", ids };
+    tableSelection.clear();
+    tableSelectionAnchor = selectedNodeId = null;
+    refreshTimelineRange(true);
+    render();
+    positionToolbarMenus();
+    saveState();
+  }
+  projectPicker.addEventListener("change", event => {
+    if (!event.target.matches("input")) return;
+    const id = Number(event.target.value);
+    const ids = selectedProjects().filter(value => value !== id);
+    if (event.target.checked) ids.push(id);
+    changeProjectFilter(ids);
+  });
+  projectPicker.querySelector("[data-clear-projects]").addEventListener("click", () => changeProjectFilter([]));
+  document.querySelector(".planning-controls").addEventListener("scroll", positionToolbarMenus);
   window.addEventListener("resize", () => {
-    positionPlanningDisplay();
+    positionToolbarMenus();
     if (!allRecords.length) return;
     if (zoomMode === "day") keepOrRecomputeVisibleRange();
     render();
@@ -4116,7 +4170,9 @@
     }
 
     if (widgetState) {
+      const previousFilter = JSON.stringify(projectFilter);
       applyState(widgetState, { includeViewMode: true });
+      if (previousFilter !== JSON.stringify(projectFilter) && allRecords.length) refreshTimelineRange();
       try {
         saveStateToLocalStorage(serializedState());
       } catch (e) {

@@ -1237,7 +1237,7 @@
       .touch-editor .tooltip-icon { width: 36px; height: 36px; }
     </style>
     <link rel="stylesheet" href="form-theme.css?v=20261114-control-contrast" />
-    <link rel="stylesheet" href="timeline-layout.css?v=20261207-display-options" />
+    <link rel="stylesheet" href="timeline-layout.css?v=20261207-project-filter" />
     <link rel="stylesheet" href="workspace-header.css?v=20261202-inline-commands" />
   </head>
 
@@ -1271,25 +1271,11 @@
     </header>
 
     <div class="planning-tools">
+      <div class="planning-controls">
       <div class="planning-modes" role="group" aria-label="Disposition">
         <button class="btn" id="popupTableToggle" data-planning-mode="split" type="button">Côte à côte</button>
         <button class="btn" data-planning-mode="table" type="button">Table</button>
         <button class="btn" data-planning-mode="timeline" type="button">Timeline</button>
-      </div>
-      <div class="timeline-toolbar" aria-label="Commandes de la timeline">
-        <div class="timeline-navigation" role="group" aria-label="Navigation dans le calendrier">
-          <button class="btn btn-small" id="prevBtn" aria-label="Période précédente">‹</button>
-          <button class="btn btn-small" id="todayBtn">Aujourd’hui</button>
-          <button class="btn btn-small" id="nextBtn" aria-label="Période suivante">›</button>
-        </div>
-        <div class="zoom-controls" role="group" aria-label="Échelle">
-          <button class="btn" data-zoom="day" title="7 jours">Jour</button>
-          <button class="btn" data-zoom="week" title="4 semaines">Semaine</button>
-          <button class="btn" data-zoom="month" title="3 mois (91 jours)">Mois</button>
-          <button class="btn" data-zoom="year" title="1 an (365 jours)">Année</button>
-          <button class="btn active" data-zoom="all" title="Toutes les dates avec 5 % de marge">Tout</button>
-        </div>
-        <div class="current-period" id="currentPeriod">–</div>
       </div>
       <button class="btn btn-small" id="expandAllBtn" type="button">Tout déplier</button>
       <div class="planning-history" role="group" aria-label="Historique des modifications">
@@ -1317,14 +1303,37 @@
         </div>
       </details>
       <button class="btn btn-small" id="addLevel1Btn" type="button" hidden>+ Niveau 1</button>
-    </div>
-
-    <div class="table-toolbar-actions" id="tableToolbarActions" hidden>
-          <button class="btn btn-small active" id="tableAddLevel1Btn" type="button">+ Ajouter un niveau 1</button>
-          <button class="btn btn-small" id="tableExpandAllBtn" type="button">Tout déplier</button>
-          <button class="btn btn-small" id="tableSelectAllBtn" type="button">Tout sélectionner</button>
-
+      <div class="table-toolbar-actions" id="tableToolbarActions" hidden>
+        <button class="btn btn-small" id="tableExpandAllBtn" type="button">Tout déplier</button>
+        <button class="btn btn-small" id="tableSelectAllBtn" type="button">Tout sélectionner</button>
+      </div>
+      <div class="timeline-toolbar" aria-label="Commandes de la timeline">
+        <div class="timeline-navigation" role="group" aria-label="Navigation dans le calendrier">
+          <button class="btn btn-small" id="prevBtn" aria-label="Période précédente">‹</button>
+          <button class="btn btn-small" id="todayBtn">Aujourd’hui</button>
+          <button class="btn btn-small" id="nextBtn" aria-label="Période suivante">›</button>
         </div>
+        <div class="zoom-controls" role="group" aria-label="Échelle">
+          <button class="btn" data-zoom="day" title="7 jours">Jour</button>
+          <button class="btn" data-zoom="week" title="4 semaines">Semaine</button>
+          <button class="btn" data-zoom="month" title="3 mois (91 jours)">Mois</button>
+          <button class="btn" data-zoom="year" title="1 an (365 jours)">Année</button>
+          <button class="btn active" data-zoom="all" title="Toutes les dates avec 5 % de marge">Tout</button>
+        </div>
+        <div class="current-period" id="currentPeriod">–</div>
+      </div>
+      </div>
+      <div class="planning-project-controls">
+        <details id="timelineProjectFilter" class="project-filter" hidden>
+          <summary>Sous-projet</summary>
+          <div class="display-options project-options">
+            <button type="button" class="btn btn-small" data-clear-projects>Tous les sous-projets</button>
+            <div class="project-options-list"></div>
+          </div>
+        </details>
+        <button class="btn btn-small active" id="tableAddLevel1Btn" type="button">+ Ajouter un niveau 1</button>
+      </div>
+    </div>
 
     <main class="planning-panes">
     <div class="table-view" id="tableView">
@@ -1396,6 +1405,6 @@
     <script src="hierarchy-sort.js?v=20261113-sorting"></script>
     <script src="timeline-popup.js?v=20261201-integration"></script>
     <script src="status-catalog.js?v=20261202-plain-status"></script>
-    <script src="widget.js?v=20261207-display-options-{{ site.github.build_revision }}"></script>
+    <script src="widget.js?v=20261207-project-filter-{{ site.github.build_revision }}"></script>
   </body>
 </html>
