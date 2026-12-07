@@ -1744,9 +1744,9 @@ const fixture = require("../demo.json");
   ]) {
     await page.locator(`nav [data-view=${view}]`).click();
     await page.locator(`#list [data-kind=${kind}][data-id="1"]`).click();
-    assert.match(
-      await page.locator("#detail").innerText(),
-      new RegExp("Avancement : " + expected + " %"),
+    assert.equal(
+      (await page.locator('#detail .detail-properties [data-slot="Avancement"]').innerText()).trim(),
+      expected + " %",
     );
     for (const input of ["0,1", "0.1"]) {
       await page.getByRole("button", { name: "Modifier", exact: true }).click();
@@ -1765,9 +1765,9 @@ const fixture = require("../demo.json");
         await page.evaluate((k) => window.testDb.data[k][0].Avancement, kind),
         0.1,
       );
-      assert.match(
-        await page.locator("#detail").innerText(),
-        new RegExp("Avancement : " + expected + " %"),
+      assert.equal(
+        (await page.locator('#detail .detail-properties [data-slot="Avancement"]').innerText()).trim(),
+        expected + " %",
       );
     }
   }
