@@ -795,11 +795,6 @@ const fixture = require("../demo.json");
     const rightChild = page.locator("#detail [data-tree-kind=streams]").first();
     assert.equal(
       await rightChild.locator("[data-kind=tasks]").isVisible(),
-      false,
-    );
-    await rightChild.locator(":scope > .tree-row > .fold").click();
-    assert.equal(
-      await rightChild.locator("[data-kind=tasks]").isVisible(),
       true,
     );
     await rightChild.locator(":scope > .tree-row > .fold").click();
@@ -808,6 +803,10 @@ const fixture = require("../demo.json");
       false,
     );
     await rightChild.locator(":scope > .tree-row > .fold").click();
+    assert.equal(
+      await rightChild.locator("[data-kind=tasks]").isVisible(),
+      true,
+    );
     assert.equal(await page.evaluate(() => window.writes.length), 0);
     await page.evaluate(() => {
       const source = document.querySelector("#list [data-drag-kind=tasks]");
@@ -1005,18 +1004,19 @@ const fixture = require("../demo.json");
       (refs) => window.testDb.data.actions[2].Tache === (refs ? 1 : "T001"),
       refs,
     );
-    // All other entity types expose their mapped parent or association controls inline too.
+    // The properties show the parent in read-only mode. The move command updates links.
     await page.getByRole("button", { name: "Projets", exact: true }).click();
     await page.locator('#list [data-kind=tasks][data-id="1"]').click();
     await page.getByRole("button", { name: "Modifier", exact: true }).click();
     assert.equal(
-      await page.locator("#detail [data-slot=Chantier] select").isVisible(),
-      true,
+      await page.locator("#detail [name=Chantier]").count(),
+      0,
     );
-    await page.locator("#detail [name=Chantier]").selectOption("2");
-    await page
-      .getByRole("button", { name: "Enregistrer", exact: true })
-      .click();
+    await page.locator("#cancel").click();
+    await page.locator('#list [data-move-kind=tasks][data-move-id="1"]').click();
+    await page.locator("#moveTarget").selectOption("streams:2");
+    await page.locator("#moveSubmit").click();
+    await page.locator("#moveDialog").waitFor({ state: "hidden" });
     await page.waitForFunction(
       (refs) => window.testDb.data.actions[2].Chantier === (refs ? 2 : "C002"),
       refs,
@@ -1028,13 +1028,14 @@ const fixture = require("../demo.json");
     await page.locator('#list [data-kind=streams][data-id="2"]').click();
     await page.getByRole("button", { name: "Modifier", exact: true }).click();
     assert.equal(
-      await page.locator("#detail [data-slot=Projet] select").isVisible(),
-      true,
+      await page.locator("#detail [name=Projet]").count(),
+      0,
     );
-    await page.locator("#detail [name=Projet]").selectOption("1");
-    await page
-      .getByRole("button", { name: "Enregistrer", exact: true })
-      .click();
+    await page.locator("#cancel").click();
+    await page.locator('#list [data-move-kind=streams][data-move-id="2"]').click();
+    await page.locator("#moveTarget").selectOption("projects:1");
+    await page.locator("#moveSubmit").click();
+    await page.locator("#moveDialog").waitFor({ state: "hidden" });
     await page.waitForFunction(
       (refs) => window.testDb.data.actions[2].Projet === (refs ? 1 : "P001"),
       refs,
@@ -1887,8 +1888,8 @@ const fixture = require("../demo.json");
   await page.locator("#timelineClose").click();
   await page.waitForFunction(() => {
     const button = document.querySelector("[data-project-timeline]");
-    const heading = button?.parentElement.querySelector(":scope > details > summary");
-    if (!button?.getClientRects().length || !heading?.getClientRects().length) return false;
+    const heading = button?.parentElement.querySelector('[data-history="forward"]');
+    if (!button?.closest(".detail-navigation") || !button.getClientRects().length || !heading?.getClientRects().length) return false;
     const titleBox = button.getBoundingClientRect();
     const headingBox = heading.getBoundingClientRect();
     return Math.abs(titleBox.y + titleBox.height / 2 - headingBox.y - headingBox.height / 2) < 2;

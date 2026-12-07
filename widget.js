@@ -65,6 +65,8 @@
   const statuses = window.workspaceStatuses;
   const statusCatalogs = new Map();
   const timelineShowClosed = document.getElementById("timelineShowClosed");
+  const timelineLevels = document.getElementById("timelineLevels");
+  let visibleLevels = new Set(LEVELS.map(({ level }) => level));
   let showClosed = false;
   let treeRoots = [];
   let flatTracks = [];
@@ -208,6 +210,7 @@
       rangeLayoutVersion: 2,
       ...(planningLayout ? { planningLayoutVersion: 1, tableTitleWidth, showClosed } : {}),
       colorField,
+      visibleLevels: [...visibleLevels],
       labelsVisible,
       compactChildren,
       allowEditing,
@@ -229,6 +232,8 @@
     const { includeViewMode = true } = options;
     zoomMode = s.rangeLayoutVersion === 2 && ZOOMS[s.zoomMode] ? s.zoomMode : "all";
     if (s.colorField) colorField = s.colorField;
+    if (Array.isArray(s.visibleLevels))
+      visibleLevels = new Set(LEVELS.map(({ level }) => level).filter(level => s.visibleLevels.includes(level)));
     if (typeof s.labelsVisible === "boolean") labelsVisible = s.labelsVisible;
     if (typeof s.compactChildren === "boolean") compactChildren = s.compactChildren;
     if(document.documentElement.dataset.phoneProject==='true') {
@@ -904,11 +909,44 @@
     return (node.statusInfo?.category || statuses.classify(raw)) === "open" || node.children.some(statusAvailable);
   }
 
+  function availableLevels() {
+    return LEVELS.filter(({ level }) => {
+      const config = directMappingConfig.levels[level];
+      return config?.tableId && config.nameCol;
+    });
+  }
+
+  function levelAvailable(node) {
+    return visibleLevels.has(node.level);
+  }
+
+  function hasVisibleTimelineDescendants(node) {
+    return node.children.some(child => statusAvailable(child) &&
+      (levelAvailable(child) || hasVisibleTimelineDescendants(child)));
+  }
+
+  function visibleDepth(node) {
+    return ancestorChainForNode(node).slice(0, -1).filter(levelAvailable).length;
+  }
+
+  function renderLevelOptions() {
+    const levels = availableLevels();
+    const markup = levels.map(({ level }) =>
+      `<label><input type="checkbox" value="${level}" ${visibleLevels.has(level) ? "checked" : ""}> ${escapeHtml(levelLabel(level))}</label>`).join("");
+    if (timelineLevels.dataset.options !== markup) {
+      const focused = timelineLevels.contains(document.activeElement) ? document.activeElement.value : "";
+      timelineLevels.querySelector("div").innerHTML = markup;
+      timelineLevels.dataset.options = markup;
+      if (focused) timelineLevels.querySelector(`input[value="${focused}"]`)?.focus({ preventScroll: true });
+    }
+    timelineLevels.hidden = !levels.length;
+  }
+
   function scopedTimelineNodes() {
     const nodes = [];
     function addDescendants(node) {
       if (!statusAvailable(node)) return;
-      nodes.push(node);
+      if (levelAvailable(node)) nodes.push(node);
       node.children.forEach(addDescendants);
     }
     timelineScopes.forEach(addDescendants);
@@ -922,7 +960,8 @@
       if (root && statusAvailable(root)) roots.add(root);
     }
     if (!roots.size) {
-      const first = treeRoots.filter(statusAvailable).sort(sortNodes)[0];
+      const first = treeRoots.filter(node => statusAvailable(node) &&
+        (levelAvailable(node) || hasVisibleTimelineDescendants(node))).sort(sortNodes)[0];
       if (first) roots.add(first);
     }
     const nextScopes = (alignedLayout() ? treeRoots.filter(statusAvailable) : [...roots]).sort(compareNodesForTimeline);
@@ -945,10 +984,15 @@
     function walk(node) {
       if (!statusAvailable(node)) return;
       const children = sortedTimelineChildren(node).filter(statusAvailable);
+      if (!levelAvailable(node)) {
+        children.forEach(walk);
+        return;
+      }
       tracks.push({ kind: "node", node });
       if (!isNodeExpanded(node)) return;
       if (compactChildren && children.length && children.every((c) => !c.children.length && !isNodeSelected(c.id))) {
-        tracks.push({ kind: "compact", parent: node, nodes: children });
+        const visibleChildren = children.filter(levelAvailable);
+        if (visibleChildren.length) tracks.push({ kind: "compact", parent: node, nodes: visibleChildren });
       } else {
         children.forEach(walk);
       }
@@ -1232,14 +1276,15 @@
       const node = track.node;
       const row = document.createElement("div");
       row.className = `task-row ${node.children.length ? "parent-row" : "child-row"} level-${node.level}` + (isNodeSelected(node.id) ? " selected" : "");
-      row.style.paddingLeft = `${8 + (node.level - 1) * (planningLayout ? 7 : 18)}px`;
+      row.style.paddingLeft = `${8 + visibleDepth(node) * (planningLayout ? 7 : 18)}px`;
       row.dataset.nodeId = node.id;
       row.dataset.kind = "node";
 
       const toggle = document.createElement("button");
       toggle.className = "parent-toggle";
-      toggle.textContent = node.children.length ? (isNodeExpanded(node) ? "▾" : "▸") : "";
-      toggle.disabled = !node.children.length;
+      const expandable = hasVisibleTimelineDescendants(node);
+      toggle.textContent = expandable ? (isNodeExpanded(node) ? "▾" : "▸") : "";
+      toggle.disabled = !expandable;
       toggle.addEventListener("click", (e) => {
         e.stopPropagation();
         expandedNodes[node.id] = !isNodeExpanded(node);
@@ -1676,10 +1721,14 @@
 
   function updateMilestone(node) {
     const { startDate, endDate } = node;
-    node.milestoneDate = !startDate || !endDate || isSameDay(startDate, endDate)
+    node.milestoneDate = isActionMarker(node) ? (endDate || startDate) : !startDate || !endDate || isSameDay(startDate, endDate)
       ? (startDate || endDate || null)
       : null;
     node.isMilestone = !!node.milestoneDate;
+  }
+
+  function isActionMarker(node) {
+    return projectPopup && node.level === 4;
   }
 
   function finalizeDirectVisibleTree(visibleRoots, visibleNodes) {
@@ -2252,7 +2301,8 @@
         const x = frac * containerWidth;
         const centerY = trackIndex * rowHeight + rowHeight / 2;
         const m = document.createElement("div");
-        m.className = `gantt-milestone level-${node.level}` + (isNodeSelected(node.id) ? " selected" : "");
+        const actionMarker = isActionMarker(node);
+        m.className = `gantt-milestone level-${node.level}` + (actionMarker ? " gantt-action" : "") + (isNodeSelected(node.id) ? " selected" : "");
         m.style.left = x.toFixed(1) + "px";
         m.style.top = centerY.toFixed(1) + "px";
         m.style.background = getColorForNode(node);
@@ -2268,7 +2318,7 @@
           const label = document.createElement("span");
           label.className = `milestone-label level-${node.level}`;
           label.textContent = node.label;
-          label.style.left = (x + 18) + "px";
+          label.style.left = (x + (actionMarker ? 10 : 18)) + "px";
           label.style.top = centerY + "px";
           timelineGridEl.appendChild(label);
         }
@@ -2352,6 +2402,7 @@
     return !!fieldSourceColumn(node,field) && !sourceColumnMeta(node,field)?.isFormula;
   }
   function dragFieldsWritable(node,type) {
+    if (type === "move-milestone" && isActionMarker(node)) return writableDate(node, node.endDate ? "end" : "start");
     if(type==='resize-left') return writableDate(node,'start');
     if(type==='resize-right') return writableDate(node,'end');
     return (!node.startDate || writableDate(node,'start')) && (!node.endDate || writableDate(node,'end')) && !!(node.startDate||node.endDate);
@@ -2539,7 +2590,7 @@
       suppressTimelineClickUntil=Date.now()+600;
       if(dragState.type==='move-milestone') {
         const date=addDays(dragState.originalMilestoneDate,deltaDays);
-        await updateNodeDates(node,node.startDate?date:undefined,node.endDate?date:undefined);
+        await updateNodeDates(node, node.startDate && (!isActionMarker(node) || !node.endDate) ? date : undefined, node.endDate ? date : undefined);
       } else {
         const start=normalizeDate(dragState.bar.dataset.start),end=normalizeDate(dragState.bar.dataset.end);
         if(start.getTime()===dragState.originalStart.getTime()&&end.getTime()===dragState.originalEnd.getTime())return;
@@ -2755,7 +2806,7 @@
       [tableExpandAllBtn, allRecords, tableExpansion()]
     ]) {
       if (!button) continue;
-      const parents = nodes.filter((node) => node.children.length);
+      const parents = nodes.filter(node => levelAvailable(node) && hasVisibleTimelineDescendants(node));
       button.disabled = !parents.length;
       button.textContent = parents.length && parents.every((node) => isNodeExpanded(node, expansion))
         ? "Tout plier" : "Tout déplier";
@@ -2988,8 +3039,9 @@
       const matchesSelf = !filtered || isNodeSelected(node.id) || nodeMatchesTableFilters(node);
       const matchesSubtree = !filtered || matchesSelf || (node.children || []).some(subtreeMatchesTableFilters) || selectedPath.has(node.id);
       if (!matchesSubtree) return;
-      rows.push(node);
-      const expanded = filtered || isNodeExpanded(node, tableExpansion());
+      const visible = levelAvailable(node);
+      if (visible) rows.push(node);
+      const expanded = !visible || filtered || isNodeExpanded(node, tableExpansion());
       for (const child of (alignedLayout() ? sortedTimelineChildren(node) : sortedDefaultChildren(node))) {
         if (expanded || hasLinkedSelectionInSubtree(child)) walk(child);
       }
@@ -3155,11 +3207,13 @@
     const header = tableFields.map(renderTableHeaderCell).join("") + (showActions ? actionsHeader : "");
     const body = rows.map((node) => {
       const color = getColorForNode(node);
-      const pad = planningLayout ? 6 + (node.level - 1) * 6 : 10 + (node.level - 1) * 24;
+      const depth = visibleDepth(node);
+      const pad = planningLayout ? 6 + depth * 6 : 10 + depth * 24;
       const tier = planningLayout
         ? `<span class="table-level-label" title="${escapeHtml(levelLabel(node.level))}" aria-label="${escapeHtml(levelLabel(node.level))}">N${node.level}</span>`
         : `<span class="table-level-label">N${node.level}</span>`;
-      const toggle = `<button type="button" class="table-expander" data-table-toggle="${escapeHtml(node.id)}" ${node.children.length ? `aria-expanded="${isNodeExpanded(node, tableExpansion())}" aria-label="${isNodeExpanded(node, tableExpansion()) ? "Plier" : "Déplier"} ${escapeHtml(node.label)}"` : "disabled"}>${node.children.length ? (isNodeExpanded(node, tableExpansion()) ? "▾" : "▸") : ""}</button>`;
+      const expandable = hasVisibleTimelineDescendants(node);
+      const toggle = `<button type="button" class="table-expander" data-table-toggle="${escapeHtml(node.id)}" ${expandable ? `aria-expanded="${isNodeExpanded(node, tableExpansion())}" aria-label="${isNodeExpanded(node, tableExpansion()) ? "Plier" : "Déplier"} ${escapeHtml(node.label)}"` : "disabled"}>${expandable ? (isNodeExpanded(node, tableExpansion()) ? "▾" : "▸") : ""}</button>`;
       const cells = tableFields.map((col, index) => {
         if (col.field === "name") {
           const nameCell = `<div class="table-name-cell" style="padding-left:${pad}px">${toggle}${tier}<span class="level-pill" style="background:${escapeHtml(color)}"></span>${buildTableInput(node, "name")}</div>`;
@@ -3294,6 +3348,9 @@
 
   function render() {
     if (timelineShowClosed) timelineShowClosed.checked = showClosed;
+    renderLevelOptions();
+    document.getElementById("actionLegend").hidden = !projectPopup || !visibleLevels.has(4) ||
+      !availableLevels().some(({ level }) => level === 4);
     updateZoomButtons();
     updateViewModeButtons();
     if (!allRecords.length) {
@@ -3321,6 +3378,9 @@
     if (!timelineScopes.length) {
       resetTimelineViewportForNoDateRange();
       timelineGridEl.innerHTML = '<div class="empty">Sélectionnez une ligne dans la table pour afficher sa timeline.</div>';
+    } else if (!scopedTimelineNodes().length) {
+      resetTimelineViewportForNoDateRange();
+      timelineGridEl.innerHTML = '<div class="empty">Aucun élément aux niveaux affichés.</div>';
     } else if (hasLoadedRecordsWithoutDates()) {
       renderNoDateRangeMessage();
     } else {
@@ -3360,7 +3420,7 @@
   function toggleAllNodes(inTable) {
     const nodes = inTable ? allRecords : scopedTimelineNodes();
     const expansion = inTable ? tableExpansion() : expandedNodes;
-    const parents = nodes.filter((node) => node.children.length);
+    const parents = nodes.filter(node => levelAvailable(node) && hasVisibleTimelineDescendants(node));
     const shouldExpand = !parents.every((node) => isNodeExpanded(node, expansion));
     for (const node of parents) expansion[node.id] = shouldExpand;
     saveState();
@@ -3723,6 +3783,21 @@
     refreshTimelineRange();
     saveState();
     render();
+  });
+  timelineLevels.addEventListener("change", event => {
+    const control = event.target.closest("input");
+    if (!control) return;
+    const level = Number(control.value);
+    if (tooltipState.editingField) {
+      control.checked = visibleLevels.has(level);
+      return;
+    }
+    if (control.checked) visibleLevels.add(level);
+    else visibleLevels.delete(level);
+    hideTooltip();
+    refreshTimelineRange();
+    render();
+    saveState();
   });
   toggleLabelsBtn.addEventListener("click", () => {
     labelsVisible = !labelsVisible;

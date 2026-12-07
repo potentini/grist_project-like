@@ -593,6 +593,16 @@ select[multiple] {
   margin: 0;
   white-space: pre-wrap;
 }
+.detail-properties progress { width: min(8rem, 100%); vertical-align: middle; }
+.detail-parent-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #173f6b;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+}
 #detail #editForm input[type="date"] {
   width: min(100%, 12rem);
 }
@@ -904,35 +914,7 @@ body[data-current-view="notes"] .item[data-kind="actions"] {
 #projectTimeline::backdrop {
   background: #18253880;
 }
-[data-project-timeline] {
-  margin-left: 12px;
-  font-weight: normal;
-}
-
-.timeline-section {
-  position: relative;
-}
-.timeline-section > .detail-section > summary {
-  width: fit-content;
-  max-width: calc(100% - 250px);
-}
-.timeline-section > [data-project-timeline] {
-  position: absolute;
-  right: 0;
-  margin: 0;
-  transform: translateY(-50%);
-  font-size: 12px;
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  font-weight: 700;
-  color: #173f6b;
-}
-.timeline-section > [data-project-timeline]:hover {
-  background: transparent;
-  color: #102f52;
-  text-decoration: underline;
-}
+.detail-navigation [data-project-timeline] { color: #173f6b; }
 
 .editor-actions {
   display: flex;

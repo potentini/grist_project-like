@@ -708,6 +708,14 @@
         border: 2px solid #111827;
         border-radius: 1px;
       }
+      .gantt-milestone.gantt-action {
+        width: 8px;
+        height: 8px;
+        transform: translate(-50%, -50%);
+        border-width: 1px;
+        border-radius: 0;
+      }
+      .gantt-action::after { content: ""; position: absolute; inset: -4px; }
 
       .milestone-label {
         position: absolute;
@@ -771,6 +779,10 @@
         border: 2px solid #111827;
         border-radius: 1px;
       }
+      .legend-action { width: 7px; height: 7px; background: var(--primary); border: 1px solid #111827; }
+      #actionLegend[hidden], #timelineLevels[hidden] { display: none; }
+      #timelineLevels { min-width: 0; border: 1px solid var(--border); border-radius: 5px; padding: 4px 8px 6px; }
+      #timelineLevels > div { display: flex; flex-wrap: wrap; gap: 5px 9px; }
 
       .empty {
         padding: 8px;
@@ -1289,6 +1301,7 @@
         <div class="display-options">
           <div class="control"><label for="colorFieldSelect">Couleur par</label><select id="colorFieldSelect"></select></div>
           <label><input id="timelineShowClosed" type="checkbox" /> Afficher terminés et annulés</label>
+          <fieldset id="timelineLevels" hidden><legend>Niveaux affichés</legend><div></div></fieldset>
           <div class="timeline-sort-control">
             <label for="projectSortSelect">Projets</label><select id="projectSortSelect"></select>
             <label for="timelineDateSortSelect">Niveaux inférieurs</label><select id="timelineDateSortSelect"></select>
@@ -1353,6 +1366,7 @@
         <div class="legend-item">
           <span class="legend-milestone"></span> Jalon
         </div>
+        <div class="legend-item" id="actionLegend" hidden><span class="legend-action"></span> Action</div>
       </div>
     </div>
 
@@ -1382,6 +1396,6 @@
     <script src="hierarchy-sort.js?v=20261113-sorting"></script>
     <script src="timeline-popup.js?v=20261201-integration"></script>
     <script src="status-catalog.js?v=20261202-plain-status"></script>
-    <script src="widget.js?v=20261207-tooltip-editing-{{ site.github.build_revision }}"></script>
+    <script src="widget.js?v=20261207-timeline-levels-{{ site.github.build_revision }}"></script>
   </body>
 </html>

@@ -274,9 +274,10 @@
     return $("showClosed").checked || !closed(kind, row);
   }
   function visibleDependentTree(node) {
-    if (!node || $("showClosed").checked) return node;
+    if (!node || node.k === "actions") return null;
     const kids = node.kids.map(visibleDependentTree).filter(Boolean);
-    return statusVisible(node.k, node.r) || kids.length ? { ...node, kids } : null;
+    const activeAction = node.kids.some(child => child.k === "actions" && statusVisible(child.k, child.r));
+    return statusVisible(node.k, node.r) || kids.length || activeAction ? { ...node, kids } : null;
   }
   function foldState(key) {
     if (key.startsWith("left-owner-")) return ownerFolded;
@@ -2344,10 +2345,11 @@
   function branch(node, context, parent = null) {
     if (!node) return "";
     const { k, r, kids, ownerMatch } = node,
-      key = `${context}:${k}:${r.id}`;
+      key = `${context === "right-dependents" ? "right-children" : context}:${k}:${r.id}`;
     if (!knownBranches.has(key)) {
       knownBranches.add(key);
-      if (!context.startsWith("left-owner-") && (context.startsWith("right-") || context.startsWith("left-")))
+      if (!["right-dependents", "right-meeting-points"].includes(context) && !context.startsWith("left-owner-") &&
+        (context.startsWith("right-") || context.startsWith("left-")))
         folded.add(key);
     }
     const open = !foldState(key).has(key);
@@ -3102,7 +3104,7 @@
     if (!source) return;
     if (k === "actions" && multiActionLinks() || hasParentList(k)) {
       selectRecord(k, id, null);
-      openEditor(k, source);
+      openEditor(k, source, null, { reparent: hasParentList(k) });
       if (hasParentList(k)) $("editForm").querySelector(`[data-search-for="${hierarchyParentField[k]}"]`)?.focus();
       return;
     }
@@ -3536,10 +3538,10 @@
         (b) => (b.disabled = !nextLocations.length || !!editing || moving),
       );
   }
-  function historyToolbar(itemActions = "") {
+  function historyToolbar(itemActions = "", projectTimeline = false) {
     const back = previousLocations.at(-1)?.personal ? "Retour à Me concernant" : "Retour";
     return `<div class="detail-navigation">
-      <nav aria-label="Historique du panneau"><button type="button" data-history="back">← ${back}</button><button type="button" data-history="forward">Suivant →</button></nav>
+      <nav aria-label="Navigation du panneau"><button type="button" data-history="back">← ${back}</button><button type="button" data-history="forward">Suivant →</button>${projectTimeline ? '<button type="button" data-project-timeline>Timeline du projet</button>' : ""}</nav>
       ${itemActions ? `<div class="detail-item-actions">${itemActions}</div>` : ""}
     </div>`;
   }
@@ -3675,16 +3677,17 @@
       ),
     );
   }
-  function meetingAssociationCard(entry) {
+  function meetingAssociationCard(entry, includeActions = true) {
     const node = tree("notes", entry.note);
     // Only show points/actions explaining this association, not unrelated agenda items.
     node.kids = node.kids.filter((child) =>
       child.k === "points"
         ? entry.pointIds.has(child.r.id) ||
           child.kids.some((a) => entry.actionIds.has(a.r.id))
-        : entry.actionIds.has(child.r.id),
+        : includeActions && entry.actionIds.has(child.r.id),
     );
-    return `<div class="associated-meeting" data-meeting-id="${entry.note.id}">${branch(node, "right-notes").replace("</strong>", '</strong><small class="meeting-reasons">' + esc([...entry.reasons].join(" · ")) + "</small>")}</div>`;
+    if (!includeActions) node.kids = node.kids.map(child => ({ ...child, kids: [] }));
+    return `<div class="associated-meeting" data-meeting-id="${entry.note.id}">${branch(node, includeActions ? "right-notes" : "right-meeting-points").replace("</strong>", '</strong><small class="meeting-reasons">' + esc([...entry.reasons].join(" · ")) + "</small>")}</div>`;
   }
   function relationLabel(field) {
     return (
@@ -3700,12 +3703,7 @@
   }
   function detailSection(k, r, name, label, content) {
     const key = `section:${k}:${r.id}:${name}`;
-    const timeline =
-      name === "dependents" && ["projects", "streams", "tasks"].includes(k);
-    const section = `<details class="detail-section" data-section-key="${key}" ${folded.has(key) ? "" : "open"}><summary>${esc(label)}</summary>${content}</details>`;
-    return timeline
-      ? `<div class="timeline-section">${section}<button type="button" data-project-timeline>Ouvrir la timeline du projet</button></div>`
-      : section;
+    return `<details class="detail-section" data-section-key="${key}" ${folded.has(key) ? "" : "open"}><summary>${esc(label)}</summary>${content}</details>`;
   }
   document.querySelector("main").addEventListener(
     "toggle",
@@ -3720,9 +3718,30 @@
     },
     true,
   );
-  let timelineHeadingObserver;
+  const hierarchyKinds = ["projects", "streams", "tasks"];
+  function isHierarchyParentField(kind, field) {
+    return hierarchyParentField[kind] === field;
+  }
+  function hierarchyParents(kind, row, editingView) {
+    const parents = Object.fromEntries(hierarchyKinds.map(level => [level, new Map()]));
+    function add(level, records) {
+      for (const record of records) parents[level].set(record.id, record);
+    }
+    for (const [field, level] of Object.entries(links[kind] || {})) {
+      if (parents[level] && !["TacheOrigine", "ActionOrigine"].includes(field))
+        add(level, targets(kind, row, field));
+    }
+    for (const task of parents.tasks.values()) add("streams", targets("tasks", task, "Chantier"));
+    for (const stream of parents.streams.values()) add("projects", targets("streams", stream, "Projet"));
+    return hierarchyKinds.flatMap(level => parents[level].size
+      ? `<dt>${esc(kindLabels[level])}</dt><dd data-parent-level="${level}">${[...parents[level].values()].map(parent => {
+        const label = esc(title(level, parent));
+        return editingView ? label : `<button type="button" class="detail-parent-link" data-kind="${level}" data-id="${parent.id}">${label}</button>`;
+      }).join("<br>")}</dd>`
+      : []);
+  }
+
   function renderDetail(showMapped = false) {
-    timelineHeadingObserver?.disconnect();
     if (editing?.inline) return;
     const k = selection?.k,
       r = (data[k] || []).find((r) => r.id === selection.id);
@@ -3746,7 +3765,7 @@
         String(value ?? "").trim() !== "" && !(reference && value === 0),
       );
     };
-    let html = historyToolbar(itemActions) +
+    let html = historyToolbar(itemActions, hierarchyKinds.includes(k) && !showMapped) +
       `<small>${esc(schemas[k].label)}</small><h2 data-slot="Titre">${esc(title(k, r))}</h2>`;
     const origin = k === "points" || k === "actions" ? meetingOrigin(k, r) : null;
     if (k === "points" || origin)
@@ -3774,24 +3793,27 @@
       ...(cfg(k).extraFields || []).map(extra => extra.id),
       "Description",
     ].filter(visibleField);
-    if (properties.length) {
-      html += '<dl class="detail-properties">' + properties.map(field => {
+    const parents = hierarchyParents(k, r, showMapped);
+    const percent = progressPercent(k, r);
+    const progress = cfg(k).fields?.Avancement && (showMapped || percent !== null)
+      ? `<dt>${esc(fieldLabel(k, "Avancement"))}</dt><dd data-slot="Avancement">${percent === null ? "Non renseigné" : `${progressText(percent)} % <progress max="100" value="${Math.max(0, Math.min(100, percent))}" aria-label="${esc(fieldLabel(k, "Avancement"))}"></progress>`}</dd>` : "";
+    if (parents.length || properties.length || progress) {
+      html += '<dl class="detail-properties">' + parents.join("") + properties.map(field => {
         const isDate = field.startsWith("Date") || col(k, field)?.type === "Date";
         const value = isDate ? dateText(val(k, r, field)) : displayValue(k, r, field);
         return `<dt>${esc(fieldLabel(k, field))}</dt><dd data-slot="${field}">${esc(value)}</dd>`;
-      }).join("") + "</dl>";
+      }).join("") + progress + "</dl>";
     }
     if (editable && ["actions", "tasks"].includes(k))
       html += `<button type="button" data-convert="${k}" data-convert-id="${r.id}">Faire évoluer en ${k === "actions" ? "tâche" : "chantier"}…</button>`;
     for (const [f, target] of Object.entries(links[k] || {})) {
       if (!visibleField(f)) continue;
+      if (isHierarchyParentField(k, f) && !editing?.reparent ||
+        !showMapped && hierarchyKinds.includes(target) && f !== "TacheOrigine") continue;
       const rs = targets(k, r, f);
       const empty = showMapped ? "Aucun rattachement" : "Rattachement indisponible";
       html += `<section class="relation-field"><h3>${esc(fieldLabel(k, f))}</h3><div data-slot="${f}">${rs.length ? rs.map((x) => item(target, x)).join("") : `<span class="muted">${empty}</span>`}</div></section>`;
     }
-    const percent = progressPercent(k, r);
-    if (cfg(k).fields?.Avancement && (showMapped || percent !== null))
-      html += `<section><label>${esc(fieldLabel(k, "Avancement"))} : <span data-slot="Avancement">${percent === null ? "Non renseigné" : progressText(percent) + " %"}</span></label>${percent === null ? "" : `<progress max="100" value="${Math.max(0, Math.min(100, percent))}"></progress>`}</section>`;
     for (const f of ["Contenu", "Decision", "Commentaire"]) {
       if (!visibleField(f)) continue;
       const content = `<h3>${esc(cfg(k).fieldLabels?.[f] || (f === "Contenu" ? "Notes et décisions" : f))}</h3><div class="text" data-slot="${f}">${esc(displayValue(k, r, f))}</div>`;
@@ -3810,12 +3832,11 @@
         '<div class="actions"><button data-new="actions">+ Action issue de ce point</button>' + pointForwardButton(r) + '</div>' +
         (data.notes || []).filter(note => forwardedPoints(note).some(point => point.id === r.id)).map(note =>
           '<p>Reporté vers <button type="button" data-kind="notes" data-id="' + note.id + '">' + esc(title('notes', note)) + '</button></p>').join('');
-    if (["projects", "streams", "tasks", "notes"].includes(k)) {
+    if (k === "notes") {
       const related = ordered("points").filter(point => linkedTo(k, r, "points", point));
       if (related.length) {
         const pointCard = point => {
           const card = branch(tree("points", point), "right-points");
-          if (k !== "notes") return card;
           const origin = targets("points", point, "NoteOrigine")[0];
           const owned = has("points", point, "NoteOrigine", r);
           const provenance = owned ? "" : `<p>Point reporté depuis ${esc(origin ? title("notes", origin) : "une réunion non retrouvée")}</p>`;
@@ -3827,14 +3848,12 @@
             ${provenance}${pointForwardButton(point)}${texts.join("")}${associations.join("")}
           </div></div>`;
         };
-        if (k === "notes") {
-          const owned = related.filter(point => has("points", point, "NoteOrigine", r));
-          const reported = related.filter(point => !owned.includes(point));
-          html += `<section data-meeting-points>
-            ${owned.length ? '<h3 data-owned-point>Points de discussion</h3>' + owned.map(pointCard).join("") : ""}
-            ${reported.length ? '<h3>Points à traiter</h3>' + reported.map(pointCard).join("") : ""}
-          </section>`;
-        } else html += '<section><h3>Points de discussion</h3>' + related.map(pointCard).join("") + '</section>';
+        const owned = related.filter(point => has("points", point, "NoteOrigine", r));
+        const reported = related.filter(point => !owned.includes(point));
+        html += `<section data-meeting-points>
+          ${owned.length ? '<h3 data-owned-point>Points de discussion</h3>' + owned.map(pointCard).join("") : ""}
+          ${reported.length ? '<h3>Points à traiter</h3>' + reported.map(pointCard).join("") : ""}
+        </section>`;
       }
     }
     if (k === "notes")
@@ -3843,7 +3862,7 @@
     const deps = children(k, r).filter(
       ([kind]) => !["actions", "points"].includes(kind),
     );
-    const filterDependents = ["projects", "streams", "tasks"].includes(k);
+    const filterDependents = hierarchyKinds.includes(k);
     if (deps.length || filterDependents)
       html += detailSection(
         k,
@@ -3858,23 +3877,12 @@
             .join(""),
       );
     if (k !== "actions") {
-      let actions = (data.actions || []).filter(
+      const actions = (data.actions || []).filter(
         (x) =>
           linkedTo(k, r, "actions", x) &&
           (!archived("actions", x) || $("showArchived").checked) &&
           (["notes", "points"].includes(k) || !transformed("actions", x)),
       );
-      if (k !== "notes") {
-        const meetings = associatedMeetings(k, r, actions);
-        html += detailSection(
-          k,
-          r,
-          "meetings",
-          "Notes et réunions associées",
-          meetings.map(meetingAssociationCard).join("") ||
-            '<p class="muted">Aucune note liée.</p>',
-        );
-      }
       html += detailSection(
         k,
         r,
@@ -3890,6 +3898,16 @@
           .join("") ||
           '<p class="muted">Aucune action liée.</p>',
       );
+      if (k !== "notes") {
+        const meetings = associatedMeetings(k, r, actions);
+        const pointsWithMeetings = new Set(meetings.flatMap(entry => [...entry.pointIds]));
+        const separatePoints = filterDependents ? ordered("points").filter(point =>
+          !pointsWithMeetings.has(point.id) && linkedTo(k, r, "points", point)) : [];
+        html += detailSection(k, r, "meetings", filterDependents ? "Réunions et points de discussion" : "Notes et réunions associées",
+          meetings.map(entry => meetingAssociationCard(entry, !filterDependents)).join("") +
+          separatePoints.map(point => branch({ k: "points", r: point, kids: [] }, "right-points")).join("") ||
+          '<p class="muted">Aucune réunion ni point associé.</p>');
+      }
     }
     if (k === "actions") {
       const meetings = associatedMeetings(k, r, [r]);
@@ -3898,23 +3916,11 @@
         r,
         "meetings",
         "Notes et réunions associées",
-        meetings.map(meetingAssociationCard).join("") ||
+        meetings.map(entry => meetingAssociationCard(entry)).join("") ||
           '<p class="muted">Aucune note liée.</p>',
       );
     }
     $("detail").innerHTML = html;
-    const timelineButton = $("detail").querySelector("[data-project-timeline]");
-    if (timelineButton) {
-      const summary =
-        timelineButton.previousElementSibling.querySelector("summary");
-      const align = () => {
-        timelineButton.style.top =
-          summary.offsetTop + summary.offsetHeight / 2 + "px";
-      };
-      timelineHeadingObserver = new ResizeObserver(align);
-      timelineHeadingObserver.observe(summary);
-      align();
-    }
     syncEdition();
   }
   function updateShowClosed(value) {
@@ -4489,7 +4495,7 @@
       }
     });
   }
-  function openEditor(k, r = null, forwardedPoint = null) {
+  function openEditor(k, r = null, forwardedPoint = null, { reparent = false } = {}) {
     if (r && archived(k, r)) {
       message("Restaurez cet élément avant de le modifier.");
       return;
@@ -4536,7 +4542,7 @@
       );
       return;
     }
-    editing = { k, r: r ? structuredClone(r) : null, forwardedPointId: forwardedPoint?.id };
+    editing = { k, r: r ? structuredClone(r) : null, forwardedPointId: forwardedPoint?.id, reparent };
     updateHistoryControls();
     $("editorTitle").textContent =
       (r ? "Modifier — " : "Créer — ") + schemas[k].label;
@@ -4549,6 +4555,7 @@
           cfg(k).fields?.[f] &&
           !col(k, f)?.isFormula &&
           !(r && f === "Code") &&
+          !(r && !reparent && isHierarchyParentField(k, f)) &&
           (f !== "PointsReportes" || forwardedPointColumn()) &&
           !["Archive", "Transforme", "ActionOrigine", "TacheOrigine"].includes(
             f,
@@ -4687,7 +4694,7 @@
         } else extras.append(label);
       }
       for (const field of fieldsFor(k)) {
-        if (!cfg(k).fields?.[field] || editableFields.has(field)) continue;
+        if (!cfg(k).fields?.[field] || editableFields.has(field) || isHierarchyParentField(k, field)) continue;
         const slot = display.querySelector(`[data-slot="${field}"]`);
         const badge = '<small class="muted"> (lecture seule)</small>';
         if (slot) slot.insertAdjacentHTML("beforeend", badge);
@@ -6079,7 +6086,7 @@
       $("timelineTitle").textContent =
         "Timeline — " + title("projects", project);
       $("timelineFrame").src =
-        "timeline.html?projectPopup=1&v=20261207-tooltip-editing";
+        "timeline.html?projectPopup=1&v=20261207-timeline-levels";
       $("projectTimeline").showModal();
     },
     true,

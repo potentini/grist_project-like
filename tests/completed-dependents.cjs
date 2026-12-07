@@ -36,9 +36,10 @@ for (const [kind, field, table] of [['streams','Projet','Projets'],['tasks','Cha
       // Completed ancestors remain for the active action beneath them.
       assert.equal(await section.locator('[data-tree-kind=streams]').count(),1);
       assert.equal(await section.locator('[data-tree-kind=tasks][data-tree-id="1"]').count(),1);
-      assert.equal(await section.locator('[data-tree-kind=actions][data-tree-id="1"]').count(),1);
+      assert.equal(await section.locator('[data-tree-kind=actions][data-tree-id="1"]').count(),0);
       assert.equal(await section.locator('[data-tree-kind=actions][data-tree-id="2"]').count(),0);
       const associated=page.locator('details[data-section-key="section:projects:1:actions"]');
+      assert.equal(await associated.locator('[data-kind=actions][data-id="1"]').count(),1);
       assert.equal(await associated.locator('[data-kind=actions][data-id="2"]').count(),0);
       assert.equal(await page.locator('#list [data-tree-kind=tasks][data-tree-id="2"]').count(),0);
       assert.deepEqual(await page.evaluate(()=>window.writes),[]);

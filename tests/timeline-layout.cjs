@@ -165,6 +165,12 @@ const fixture = require('./timeline-fixture.cjs');
         return bounds.width > 0 && bounds.left >= 0 && bounds.right <= innerWidth;
       });
       assert.equal(await page.locator('#colorFieldSelect').inputValue(), 'status');
+      const streams = page.locator('#timelineLevels input[value="2"]');
+      await streams.uncheck();
+      assert.equal(await timeline.locator('.task-row.level-2').count(), 0);
+      await milestone.waitFor();
+      await streams.check();
+      assert.ok(await timeline.locator('.task-row.level-2').count());
       await page.locator('#colorFieldSelect').selectOption('level');
       assert.equal(await page.locator('#colorFieldSelect').inputValue(), 'level');
       if (width === 1440) {
