@@ -1763,7 +1763,7 @@
     return column?.type === "Bool" && !column.isFormula;
   }
 
-  function projectArchivePlan(projectId) {
+  function projectArchivePlan(projectId, restore = false) {
     const eligible = { projects: new Set([projectId]), streams: new Set(), tasks: new Set() };
     const plan = [];
     function resolved(kind, row, field) {
@@ -1778,11 +1778,11 @@
         if (parents.length !== 1 || !eligible[parentKind].has(parents[0].id) ||
           !resolved(kind, row, field) || transformed(kind, row)) continue;
         eligible[kind].add(row.id);
-        if (!archived(kind, row) && canWriteArchive(kind)) plan.push([cfg(kind).table, row.id, col(kind, "Archive").colId]);
+        if (archived(kind, row) === restore && canWriteArchive(kind)) plan.push([cfg(kind).table, row.id, col(kind, "Archive").colId]);
       }
     }
     if (canWriteArchive("actions")) for (const row of data.actions || []) {
-      if (inactive("actions", row) ||
+      if (transformed("actions", row) || archived("actions", row) !== restore ||
         !Object.keys(links.actions).every(field => resolved("actions", row, field))) continue;
       const placements = actionPlacements(row);
       if (placements.length !== 1 || !placements.every(([kind, parent]) => eligible[kind].has(parent.id))) continue;
@@ -1858,11 +1858,12 @@
           );
       }
       if (mode !== "delete") operation.archiveTarget = [cfg(k).table, col(k, "Archive").colId];
-      if (mode === "archive") {
-        operation.descendants = projectArchivePlan(id);
+      if (k === "projects" && (mode === "archive" || mode === "restore")) {
+        operation.descendants = projectArchivePlan(id, mode === "restore");
         const count = operation.descendants.length;
         $("archiveDescendantsOption").hidden = !count;
         $("archiveDescendantsOption").querySelector("span").textContent =
+          mode === "restore" ? `Restaurer aussi les sous-éléments archivés de ce projet (${count}), y compris ceux archivés auparavant` :
           `Archiver aussi les sous-éléments de ce projet (${count})`;
       }
       $("removalSubmit").disabled = false;
@@ -1926,18 +1927,18 @@
         if (selection?.k === k && selection.id === id) selection = null;
       } else {
         const archive = mode === "archive";
-        const includeDescendants = archive && $("archiveDescendants").checked;
+        const includeDescendants = k === "projects" && $("archiveDescendants").checked;
         await refreshRemovalData();
         const fresh = (data[k] || []).find(row => row.id === id);
         if (!fresh || !canWriteArchive(k) || transformed(k, fresh) || archived(k, fresh) === archive ||
           removal.archiveTarget[0] !== cfg(k).table || removal.archiveTarget[1] !== col(k, "Archive").colId)
           throw Error("L’état ou le mapping a changé. Fermez puis rouvrez cet aperçu.");
-        const descendants = includeDescendants ? projectArchivePlan(id) : [];
+        const descendants = includeDescendants ? projectArchivePlan(id, !archive) : [];
         if (includeDescendants && JSON.stringify(descendants) !== JSON.stringify(removal.descendants))
-          throw Error("Les sous-éléments à archiver ont changé. Fermez puis rouvrez cet aperçu.");
+          throw Error("Les sous-éléments concernés ont changé. Fermez puis rouvrez cet aperçu.");
         await grist.docApi.applyUserActions([
           ["UpdateRecord", cfg(k).table, id, { [col(k, "Archive").colId]: archive }],
-          ...descendants.map(([table, rowId, column]) => ["UpdateRecord", table, rowId, { [column]: true }]),
+          ...descendants.map(([table, rowId, column]) => ["UpdateRecord", table, rowId, { [column]: archive }]),
         ]);
       }
       $("removalDialog").close();

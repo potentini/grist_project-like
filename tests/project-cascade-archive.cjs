@@ -46,7 +46,7 @@ const fixture = require("./mentions-fixture.cjs");
         await page.evaluate(() => { testDb.data.streams[0].Projet = ["L", 1, 2]; });
         await page.locator("#removalConfirm").check();
         await page.locator("#removalSubmit").click();
-        await page.locator("#removalError").getByText(/Les sous-éléments à archiver ont changé/).waitFor();
+        await page.locator("#removalError").getByText(/Les sous-éléments concernés ont changé/).waitFor();
         assert.equal(await page.evaluate(() => writes.length), 0);
         await page.evaluate(() => { testDb.data.streams[0].Projet = ["L", 1]; });
       }
@@ -62,6 +62,20 @@ const fixture = require("./mentions-fixture.cjs");
         actions: cascade ? [1] : [], notes: [], points: [],
       });
       assert.equal(await page.evaluate(() => batches.length), 1);
+      if (cascade) {
+        await page.locator("#showArchived").check();
+        await page.locator('#list .item[data-kind="projects"][data-id="1"]').first().click();
+        await page.locator('#detail [data-removal="restore"]').click();
+        await option.waitFor();
+        assert.match(await page.locator("#archiveDescendantsOption").innerText(), /y compris ceux archivés auparavant/);
+        await option.check();
+        await page.locator("#removalConfirm").check();
+        await page.locator("#removalSubmit").click();
+        await page.locator("#removalDialog").waitFor({ state: "hidden" });
+        assert.deepEqual(await page.evaluate(() => ["projects", "streams", "tasks", "actions"].map(kind =>
+          testDb.data[kind].filter(row => row.Archive).map(row => row.id))), [[], [], [], []]);
+        assert.equal(await page.evaluate(() => batches.length), 2);
+      }
       await page.close();
     }
     console.log("PASS project-only archive, optional cascade, shared paths and external meeting protection");
