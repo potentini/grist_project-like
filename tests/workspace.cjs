@@ -795,17 +795,17 @@ const fixture = require("../demo.json");
     const rightChild = page.locator("#detail [data-tree-kind=streams]").first();
     assert.equal(
       await rightChild.locator("[data-kind=tasks]").isVisible(),
-      true,
-    );
-    await rightChild.locator(":scope > .tree-row > .fold").click();
-    assert.equal(
-      await rightChild.locator("[data-kind=tasks]").isVisible(),
       false,
     );
     await rightChild.locator(":scope > .tree-row > .fold").click();
     assert.equal(
       await rightChild.locator("[data-kind=tasks]").isVisible(),
       true,
+    );
+    await rightChild.locator(":scope > .tree-row > .fold").click();
+    assert.equal(
+      await rightChild.locator("[data-kind=tasks]").isVisible(),
+      false,
     );
     assert.equal(await page.evaluate(() => window.writes.length), 0);
     await page.evaluate(() => {

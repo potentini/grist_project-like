@@ -2345,10 +2345,12 @@
   function branch(node, context, parent = null) {
     if (!node) return "";
     const { k, r, kids, ownerMatch } = node,
-      key = `${context === "right-dependents" ? "right-children" : context}:${k}:${r.id}`;
+      key = `${context}:${k}:${r.id}`;
+    const reading = k === "points" && context.startsWith("right-") ? pointReading(r) : "";
+    const expandable = kids.length || reading;
     if (!knownBranches.has(key)) {
       knownBranches.add(key);
-      if (!["right-dependents", "right-meeting-points"].includes(context) && !context.startsWith("left-owner-") &&
+      if (!(context === "right-meeting-points" && k === "notes") && !context.startsWith("left-owner-") &&
         (context.startsWith("right-") || context.startsWith("left-")))
         folded.add(key);
     }
@@ -2367,7 +2369,7 @@
       const enabled = quickFieldEditable(field, col(k, field));
       return `<button type="button" class="card-quick-button" data-quick-field="${field}" data-quick-kind="${k}" data-quick-id="${r.id}" ${enabled ? "" : "disabled"} aria-label="Modifier ${field === "Statut" ? "le statut" : "l’avancement"} de ${esc(title(k, r))}" title="${field}${enabled ? "" : " : champ non mappé, calculé ou non modifiable"}">${field === "Avancement" ? '<span aria-hidden="true">%</span>' : '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 6h12M9 12h12M9 18h12M3 6h2M3 12h2M3 18h2"/></svg>'}</button>`;
     }).join("")}</div>` : move;
-    return `<div class="tree-node" data-tree-kind="${k}" data-tree-id="${r.id}"><div class="tree-row" data-drop-kind="${k}" data-drop-id="${r.id}" ${ownerMatch ? "data-owner-match" : ""} ${movable && !hasMultipleParents(k, r) ? `draggable="${editionEnabled && !editing && !moving && !demo}" data-drag-kind="${k}" data-drag-id="${r.id}"` : ""}>${kids.length ? `<button class="fold" type="button" data-fold="${key}" aria-expanded="${open}" aria-label="${open ? "Plier" : "Déplier"} ${esc(title(k, r))}">${open ? "▾" : "▸"}</button>` : '<span class="fold-spacer"></span>'}${item(k, r, 0, context.startsWith("left-"), k === "actions" && context === "left-actions")}${quickButtons}</div>${kids.length ? `<div class="tree-children" ${open ? "" : "hidden"}>${kids.map((n) => branch(n, context, { k, r })).join("")}</div>` : ""}</div>`;
+    return `<div class="tree-node" data-tree-kind="${k}" data-tree-id="${r.id}"><div class="tree-row" data-drop-kind="${k}" data-drop-id="${r.id}" ${ownerMatch ? "data-owner-match" : ""} ${movable && !hasMultipleParents(k, r) ? `draggable="${editionEnabled && !editing && !moving && !demo}" data-drag-kind="${k}" data-drag-id="${r.id}"` : ""}>${expandable ? `<button class="fold" type="button" data-fold="${key}" aria-expanded="${open}" aria-label="${open ? "Plier" : "Déplier"} ${esc(title(k, r))}">${open ? "▾" : "▸"}</button>` : '<span class="fold-spacer"></span>'}${item(k, r, 0, context.startsWith("left-"), k === "actions" && context === "left-actions")}${quickButtons}</div>${expandable ? `<div class="tree-children" ${open ? "" : "hidden"}>${kids.map((n) => branch(n, context, { k, r })).join("")}${reading}</div>` : ""}</div>`;
   }
   let quickUpdate = null;
   function openQuickUpdate(k, id, field) {
@@ -3701,8 +3703,17 @@
       }[field] || field
     );
   }
+  function pointReading(point) {
+    const texts = ["Contenu", "Decision"].filter(field => val("points", point, field)).map(field =>
+      `<h4>${field === "Contenu" ? "Notes" : "Décision"}</h4><div class="text">${esc(displayValue("points", point, field))}</div>`);
+    return texts.length ? `<div class="meeting-point-reading">${texts.join("")}</div>` : "";
+  }
   function detailSection(k, r, name, label, content) {
     const key = `section:${k}:${r.id}:${name}`;
+    if (!knownBranches.has(key)) {
+      knownBranches.add(key);
+      if (["actions", "meetings"].includes(name)) folded.add(key);
+    }
     return `<details class="detail-section" data-section-key="${key}" ${folded.has(key) ? "" : "open"}><summary>${esc(label)}</summary>${content}</details>`;
   }
   document.querySelector("main").addEventListener(
@@ -3836,17 +3847,13 @@
       const related = ordered("points").filter(point => linkedTo(k, r, "points", point));
       if (related.length) {
         const pointCard = point => {
-          const card = branch(tree("points", point), "right-points");
           const origin = targets("points", point, "NoteOrigine")[0];
           const owned = has("points", point, "NoteOrigine", r);
           const provenance = owned ? "" : `<p>Point reporté depuis ${esc(origin ? title("notes", origin) : "une réunion non retrouvée")}</p>`;
-          const texts = ["Contenu", "Decision"].filter(field => val("points", point, field)).map(field =>
-            `<h4>${field === "Contenu" ? "Échanges" : "Décision"}</h4><div class="text">${esc(displayValue("points", point, field))}</div>`);
           const associations = ["Projets", "Chantiers", "Taches"].filter(field => targets("points", point, field).length).map(field =>
             `<p>${esc(fieldLabel("points", field))} : ${esc(displayValue("points", point, field))}</p>`);
-          return `<div ${owned ? "data-owned-point" : ""}>${card}<div class="meeting-point-reading">
-            ${provenance}${pointForwardButton(point)}${texts.join("")}${associations.join("")}
-          </div></div>`;
+          const node = tree("points", point);
+          return `<div ${owned ? "data-owned-point" : ""}>${branch(node, "right-points")}${provenance}${pointForwardButton(point)}${associations.join("")}</div>`;
         };
         const owned = related.filter(point => has("points", point, "NoteOrigine", r));
         const reported = related.filter(point => !owned.includes(point));
