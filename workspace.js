@@ -6079,7 +6079,7 @@
       $("timelineTitle").textContent =
         "Timeline — " + title("projects", project);
       $("timelineFrame").src =
-        "timeline.html?projectPopup=1&v=20261202-transparent-labels";
+        "timeline.html?projectPopup=1&v=20261207-tooltip-editing";
       $("projectTimeline").showModal();
     },
     true,

@@ -1021,12 +1021,14 @@
         width: min(270px, calc(100vw - 24px));
         box-shadow: 0 14px 32px rgba(0, 0, 0, 0.26);
         pointer-events: none;
+        visibility: hidden;
         opacity: 0;
         transform: translateY(4px);
         transition: opacity 0.08s ease, transform 0.08s ease;
       }
 
       .tooltip.visible {
+        visibility: visible;
         opacity: 1;
         pointer-events: auto;
         transform: translateY(0);
@@ -1034,13 +1036,15 @@
 
       .tooltip-title {
         font-weight: 800;
-        margin: 0 0 3px;
+        margin: 0;
+        min-width: 0;
+        overflow-wrap: anywhere;
         line-height: 1.1;
       }
 
-      .tooltip.editing .tooltip-title {
-        margin-left: 78px;
-      }
+      .tooltip-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 3px; }
+      .tooltip-actions { display: flex; flex: 0 0 auto; gap: 4px; }
+      .tooltip-actions[hidden], .tooltip-icon[hidden] { display: none; }
 
       .tooltip-row[hidden] { display: none; }
 
@@ -1057,21 +1061,23 @@
         font-size: 0.7rem;
       }
 
-      .tooltip-save {
-        position: absolute;
-        top: 7px;
-        left: 8px;
-        border: 0;
-        border-radius: 7px;
-        padding: 3px 7px;
-        background: var(--success);
+      .tooltip-icon {
+        display: grid;
+        place-items: center;
+        width: 26px;
+        height: 26px;
+        flex: 0 0 auto;
+        border: 1px solid #718099;
+        border-radius: 5px;
+        padding: 0;
+        background: #334155;
         color: #fff;
-        font-size: 0.68rem;
-        font-weight: 800;
         cursor: pointer;
       }
-
-      .tooltip-save[hidden] { display: none; }
+      .tooltip-save { background: #146c54; }
+      .tooltip-icon:hover { filter: brightness(1.25); }
+      .tooltip-icon:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+      .tooltip-icon:disabled { opacity: .5; cursor: default; }
 
       .tooltip-fields {
         display: grid;
@@ -1214,9 +1220,9 @@
         .bar-resize-handle::after { content:''; position:absolute; top:9px; bottom:9px; left:7px; width:3px; border-radius:2px; background:#fff; box-shadow:0 0 1px #23334a; }
       .gantt-bar,.gantt-milestone { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
       .touch-armed { outline:3px solid #2563eb; outline-offset:3px; }
-      .tooltip.touch-editor { max-height:calc(100dvh - 24px); overflow:auto; width:min(370px,calc(100vw - 24px)); }
-      [data-touch-close] { display:none; }
-      .touch-editor [data-touch-close] { display:block; float:right; padding:2px 7px; margin:0 0 5px 6px; }
+      .tooltip:is(.touch-editor, .editing) { max-height:calc(100dvh - 24px); overflow:auto; }
+      .tooltip.touch-editor { width:min(370px,calc(100vw - 24px)); }
+      .touch-editor .tooltip-icon { width: 36px; height: 36px; }
     </style>
     <link rel="stylesheet" href="form-theme.css?v=20261114-control-contrast" />
     <link rel="stylesheet" href="timeline-layout.css?v=20261202-plain-status" />
@@ -1353,7 +1359,18 @@
     </main>
 
     <div class="tooltip" id="tooltip">
-      <div class="tooltip-title"></div>
+      <div class="tooltip-header">
+        <div class="tooltip-title" id="tooltipTitle"></div>
+        <div class="tooltip-actions" hidden>
+          <button type="button" class="tooltip-icon tooltip-save" aria-label="Enregistrer" title="Enregistrer">
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 3h12l4 4v14H3V3h2Z"/><path d="M7 3v6h10V3M7 21v-7h10v7"/></svg>
+          </button>
+          <button type="button" class="tooltip-icon tooltip-cancel" aria-label="Annuler" title="Annuler">
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <button type="button" class="tooltip-icon" data-touch-close aria-label="Fermer" title="Fermer" hidden>×</button>
+      </div>
       <div class="tooltip-row"><span>Début</span><span id="ttStart"></span></div>
       <div class="tooltip-row"><span>Fin</span><span id="ttEnd"></span></div>
       <div class="tooltip-extra" id="ttExtra"></div>
@@ -1365,6 +1382,6 @@
     <script src="hierarchy-sort.js?v=20261113-sorting"></script>
     <script src="timeline-popup.js?v=20261201-integration"></script>
     <script src="status-catalog.js?v=20261202-plain-status"></script>
-    <script src="widget.js?v=20261202-transparent-labels-{{ site.github.build_revision }}"></script>
+    <script src="widget.js?v=20261207-tooltip-editing-{{ site.github.build_revision }}"></script>
   </body>
 </html>

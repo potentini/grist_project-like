@@ -119,7 +119,10 @@
   let directBuildConfigSignature = null;
   const tableMetaCache = new Map();
   const refOptionsCache = new Map();
-  const tooltipState = { nodeId: null, editingField: null, draftValue: null, forceRefresh: false };
+  const tooltipState = {
+    nodeId: null, editingField: null, draftValue: null, forceRefresh: false,
+    anchor: null, loading: null, saving: false,
+  };
   let tooltipHideTimer = null;
 
   const mappingInfoEl = document.getElementById("mappingInfo");
@@ -1881,7 +1884,7 @@
     if (!needsMetadata) return;
     loadSourceColumnMetadata()
       .then(() => {
-        if (tooltipState.nodeId === node.id && tooltipEl?.classList.contains("visible")) {
+        if (!tooltipState.editingField && tooltipState.nodeId === node.id && tooltipEl?.classList.contains("visible")) {
           tooltipState.forceRefresh = true;
           refreshActiveTooltip();
         }
@@ -2000,7 +2003,7 @@
     if (!rows.length) return;
     Promise.all(rows.map((row) => loadRefOptions(row.meta)))
       .then(() => {
-        if (tooltipState.nodeId === node.id && tooltipEl?.classList.contains("visible")) {
+        if (!tooltipState.editingField && tooltipState.nodeId === node.id && tooltipEl?.classList.contains("visible")) {
           tooltipState.forceRefresh = true;
           refreshActiveTooltip();
         }
@@ -2039,6 +2042,7 @@
         <span>${escapeHtml(row.label)}</span><strong>${escapeHtml(value)}</strong>
       </button>`;
     }
+    if (tooltipState.loading) return `<div class="${classes.join(" ")}"><span>${escapeHtml(row.label)}</span><strong role="status">Chargement…</strong></div>`;
     const isTimelineDate = row.field === "start" || row.field === "end";
     const raw = tooltipState.draftValue ?? (isTimelineDate
       ? (row.field === "start" ? node.startDate : node.endDate)
@@ -2074,7 +2078,7 @@
   }
 
   function scheduleTooltipHide(delay = 120) {
-    if(touchEditorPinned)return;
+    if (touchEditorPinned || tooltipState.editingField) return;
     cancelTooltipHide();
     tooltipHideTimer = window.setTimeout(() => {
       tooltipHideTimer = null;
@@ -2098,8 +2102,8 @@
 
   function showTooltip(x, y, node, start, end) {
     if (!tooltipEl) return;
-    if(!touchEditorPinned && Date.now()-lastTimelineTouchAt<1000)return;
-    if(touchEditorPinned && tooltipState.nodeId && (tooltipState.nodeId!==node.id || !tooltipState.forceRefresh))return;
+    if (!touchEditorPinned && !tooltipState.editingField && Date.now() - lastTimelineTouchAt < 1000) return;
+    if ((touchEditorPinned || tooltipState.editingField) && tooltipState.nodeId !== null && tooltipState.nodeId !== node.id) return;
     cancelTooltipHide();
     scheduleTooltipMetadataRefresh(node);
     scheduleRefOptionsRefresh(node);
@@ -2108,25 +2112,20 @@
     tooltipState.forceRefresh = false;
     if (tooltipState.nodeId !== node.id) {
       tooltipState.nodeId = node.id;
-      tooltipState.editingField = null;
-      tooltipState.draftValue = null;
+      tooltipState.anchor = { x, y };
     }
     const titleEl = tooltipEl.querySelector(".tooltip-title");
     titleEl.textContent = node.label;
-    const saveVisible = !!tooltipState.editingField;
-    tooltipEl.classList.toggle("editing", saveVisible);
     ttStartEl.textContent = formatDate(start);
     ttEndEl.textContent = formatDate(end);
     ttStartEl.closest(".tooltip-row")?.setAttribute("hidden", "hidden");
     ttEndEl.closest(".tooltip-row")?.setAttribute("hidden", "hidden");
-    ttExtraEl.innerHTML = `
-      <button type="button" class="tooltip-save" ${saveVisible ? "" : "hidden"}>Enregistrer</button>
-      <div class="tooltip-fields">${editableTooltipRows(node).map((row) => buildTooltipField(row, node)).join("")}</div>
-    `;
+    ttExtraEl.innerHTML = `<div class="tooltip-fields">${editableTooltipRows(node).map((row) => buildTooltipField(row, node)).join("")}</div>`;
+    syncTooltipActions();
     tooltipEl.classList.add("visible");
-    positionTooltip(x, y);
+    positionTooltip(tooltipState.anchor.x, tooltipState.anchor.y);
     const input = tooltipEl.querySelector("[data-edit-input]");
-    if (input) {
+    if (input && !input.disabled) {
       input.focus();
       input.select();
     }
@@ -2135,20 +2134,46 @@
   function refreshActiveTooltip() {
     const node = tooltipState.nodeId ? nodeById.get(tooltipState.nodeId) : null;
     if (!node || !tooltipEl?.classList.contains("visible")) return;
-    const rect = tooltipEl.getBoundingClientRect();
     tooltipState.forceRefresh = true;
-    showTooltip(rect.left, rect.top, node, node.startDate || node.milestoneDate || node.aggStart, node.endDate || node.aggEnd || node.milestoneDate);
+    const { x, y } = tooltipState.anchor;
+    showTooltip(x, y, node, node.startDate || node.milestoneDate || node.aggStart, node.endDate || node.aggEnd || node.milestoneDate);
   }
 
-  function hideTooltip() {
+  function syncTooltipActions() {
+    const editing = !!tooltipState.editingField;
+    tooltipEl.classList.toggle("editing", editing);
+    if (editing || touchEditorPinned) {
+      tooltipEl.setAttribute("role", "dialog");
+      tooltipEl.setAttribute("aria-labelledby", "tooltipTitle");
+    } else {
+      tooltipEl.removeAttribute("role");
+      tooltipEl.removeAttribute("aria-labelledby");
+    }
+    tooltipEl.querySelector(".tooltip-actions").hidden = !editing;
+    tooltipEl.querySelector(".tooltip-save").disabled = !!tooltipState.loading || tooltipState.saving;
+    tooltipEl.querySelector(".tooltip-cancel").disabled = tooltipState.saving;
+    tooltipEl.querySelector("[data-touch-close]").hidden = !touchEditorPinned || editing;
+    for (const control of tooltipEl.querySelectorAll("[data-edit-input], [data-clear-date]"))
+      control.disabled = tooltipState.saving;
+  }
+
+  function hideTooltip({ finish = false } = {}) {
+    if (tooltipState.editingField && !finish) return;
     touchEditorPinned=false;
     tooltipEl?.classList.remove('touch-editor');
     cancelTooltipHide();
-    if (tooltipEl) tooltipEl.classList.remove("visible", "editing");
+    if (tooltipEl) {
+      tooltipEl.classList.remove("visible", "editing");
+      tooltipEl.removeAttribute("role");
+      tooltipEl.removeAttribute("aria-labelledby");
+    }
     tooltipState.nodeId = null;
     tooltipState.editingField = null;
     tooltipState.draftValue = null;
     tooltipState.forceRefresh = false;
+    tooltipState.anchor = null;
+    tooltipState.loading = null;
+    tooltipState.saving = false;
   }
 
   function renderTimeline() {
@@ -2332,6 +2357,7 @@
     return (!node.startDate || writableDate(node,'start')) && (!node.endDate || writableDate(node,'end')) && !!(node.startDate||node.endDate);
   }
   let touchArmedId = null, pendingTouch = null, touchEditorPinned = false, ignoredTouchPointer = null;
+  let skipTouchEditorClick = false;
   function syncTouchState() {
     document.querySelectorAll('.gantt-bar,.gantt-milestone').forEach(element=>{
       const armed=allowEditing && element.dataset.nodeId===touchArmedId;
@@ -2351,9 +2377,7 @@
   }
   function openTouchEditor(node,event) {
     resetTouchInteraction();hideTooltip();touchEditorPinned=true;
-    tooltipEl.classList.add('touch-editor');tooltipEl.setAttribute('role','dialog');tooltipEl.setAttribute('aria-label','Modifier '+node.label);
-    let close=tooltipEl.querySelector('[data-touch-close]');
-    if(!close){close=document.createElement('button');close.type='button';close.dataset.touchClose='';close.textContent='×';close.setAttribute('aria-label','Fermer');close.onclick=()=>hideTooltip();tooltipEl.prepend(close);}
+    tooltipEl.classList.add("touch-editor");
     showTooltip(event.clientX,event.clientY,node,node.startDate||node.milestoneDate||node.aggStart,node.endDate||node.aggEnd||node.milestoneDate);
   }
   function pendingTouchMove(event) {
@@ -2366,10 +2390,26 @@
   function pendingTouchEnd(event) {
     const pending=pendingTouch;if(!pending||event.pointerId!==pending.event.pointerId)return;
     clearPendingTouch();suppressTimelineClickUntil=Date.now()+700;
-    if(!pending.long&&!pending.moved){const node=nodeById.get(pending.element.dataset.nodeId);if(node)openTouchEditor(node,event);}
+    if (!pending.long && !pending.moved) {
+      const node = nodeById.get(pending.element.dataset.nodeId);
+      if (node) {
+        skipTouchEditorClick = true;
+        openTouchEditor(node, event);
+      }
+    }
   }
   function pendingTouchCancel(event) { if(pendingTouch?.event.pointerId===event.pointerId)clearPendingTouch(); }
+  document.addEventListener("click", event => {
+    if (!skipTouchEditorClick || !event.detail) return;
+    skipTouchEditorClick = false;
+    // A tap can land on the newly opened tooltip when the browser dispatches its click.
+    if (tooltipEl.contains(event.target)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
   document.addEventListener('pointerdown',event=>{
+    skipTouchEditorClick = false;
     if(tooltipEl?.contains(event.target))return;
     if(touchEditorPinned)hideTooltip();
     if(event.pointerType==='mouse')return;
@@ -2379,12 +2419,21 @@
     else ignoredTouchPointer=null;
   },true);
   document.addEventListener('pointerup',event=>{if(event.pointerType!=='mouse')lastTimelineTouchAt=Date.now();if(ignoredTouchPointer===event.pointerId){suppressTimelineClickUntil=Date.now()+700;ignoredTouchPointer=null;}});
-  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&(touchArmedId||pendingTouch||touchEditorPinned)){resetTouchInteraction();hideTooltip();}});
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    if (tooltipState.editingField) {
+      event.preventDefault();
+      if (!tooltipState.saving) hideTooltip({ finish: true });
+    } else if (touchArmedId || pendingTouch || touchEditorPinned) {
+      resetTouchInteraction();
+      hideTooltip();
+    }
+  });
   window.addEventListener('blur',()=>{resetTouchInteraction();hideTooltip();});
   function bindDatePointer(element,milestone) {
     element.addEventListener('contextmenu',event=>{if(allowEditing)event.preventDefault();});
     element.addEventListener('pointerdown',event=>{
-      if(event.button!==0||event.isPrimary===false||!allowEditing||dragState.active||historyBusy)return;
+      if(event.button!==0||event.isPrimary===false||!allowEditing||dragState.active||historyBusy||tooltipState.editingField)return;
       if(event.pointerType==='mouse'){resetTouchInteraction();startDatePointer(element,milestone,event);return;}
       if(ignoredTouchPointer===event.pointerId)return;
       hideTooltip();clearPendingTouch();
@@ -3286,6 +3335,7 @@
   }
 
   function setViewMode(mode) {
+    if (tooltipState.editingField) return;
     viewMode = mode;
     updateViewModeButtons();
     if (mode !== "table") refreshTimelineRange();
@@ -3295,6 +3345,7 @@
   }
 
   function toggleEditing() {
+    if (tooltipState.editingField) return;
     allowEditing = !allowEditing;
     if(allowEditing&&matchMedia('(pointer: coarse)').matches)showToast('Appui court : données. Appui long : déplacer ou ajuster les dates.','success');
     if (planningLayout || projectPopup) {
@@ -3303,11 +3354,6 @@
       renderTableView();
     }
     updateEditButtons();
-    if (!allowEditing && tooltipState.editingField) {
-      tooltipState.editingField = null;
-      tooltipState.draftValue = null;
-      refreshActiveTooltip();
-    }
     saveState();
   }
 
@@ -3566,8 +3612,12 @@
 
     tooltipEl.addEventListener("click", async (e) => {
       e.stopPropagation();
+      if (tooltipState.saving) return;
+      if (e.target.closest(".tooltip-cancel, [data-touch-close]")) {
+        hideTooltip({ finish: true });
+        return;
+      }
       const node = tooltipState.nodeId ? nodeById.get(tooltipState.nodeId) : null;
-      if (!node) return;
       const input = e.target.closest("[data-edit-input]");
       if (input) return;
 
@@ -3584,30 +3634,49 @@
           return;
         }
         const activeInput = tooltipEl.querySelector("[data-edit-input]");
+        if (!activeInput) return;
+        if (!node) {
+          showToast("Cet élément n’est plus disponible.", "error");
+          return;
+        }
+        const value = readTooltipEditValue(activeInput);
+        tooltipState.saving = true;
+        syncTooltipActions();
         try {
-          await updateTooltipField(node, tooltipState.editingField, readTooltipEditValue(activeInput));
-          tooltipState.editingField = null;
-          tooltipState.draftValue = null;
+          await updateTooltipField(node, tooltipState.editingField, value);
           showToast("Champ mis à jour dans la table source", "success");
-          hideTooltip();
+          hideTooltip({ finish: true });
         } catch (err) {
-          console.error(err);
+          tooltipState.saving = false;
+          syncTooltipActions();
           showToast(err.message || "Erreur lors de la mise à jour", "error");
+          tooltipEl.querySelector("[data-edit-input]")?.focus();
         }
         return;
       }
 
       const row = e.target.closest(".tooltip-edit-row.editable");
-      if (!row || !allowEditing) return;
+      if (!row || !node || !allowEditing || tooltipState.editingField) return;
       const field = row.dataset.field;
       const rowInfo = editableTooltipRows(node).find((info) => info.field === field);
-      const baseType = baseGristType(rowInfo?.meta?.type);
-      if ((baseType === "Ref" || baseType === "RefList") && rowInfo?.meta?.refTableId) {
-        try { await loadRefOptions(rowInfo.meta); }
-        catch (err) { console.warn("Impossible de charger les options de référence :", err); }
-      }
       tooltipState.editingField = field;
       tooltipState.draftValue = null;
+      const meta = rowInfo?.meta;
+      if (meta?.refTableId && !refOptionsCache.has(refOptionsKey(meta))) {
+        const loading = loadRefOptions(meta);
+        tooltipState.loading = loading;
+        refreshActiveTooltip();
+        try { await loading; }
+        catch (err) {
+          if (tooltipState.loading === loading) {
+            showToast(err.message || "Impossible de charger les références", "error");
+            hideTooltip({ finish: true });
+          }
+          return;
+        }
+        if (tooltipState.loading !== loading) return;
+        tooltipState.loading = null;
+      }
       refreshActiveTooltip();
     });
 
@@ -3623,11 +3692,6 @@
       if (e.key === "Enter" && e.target.matches("[data-edit-input]")) {
         e.preventDefault();
         tooltipEl.querySelector(".tooltip-save")?.click();
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        tooltipState.editingField = null;
-        tooltipState.draftValue = null;
-        refreshActiveTooltip();
       }
     });
   }
