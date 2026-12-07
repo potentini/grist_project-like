@@ -247,8 +247,10 @@
     moving = false,
     dragged = null;
   const folded = new Set(),
-    searchFolded = new Set();
+    searchFolded = new Set(),
+    ownerFolded = new Set();
   let treeSearch = "";
+  let projectOwners = "";
   const statuses = window.workspaceStatuses;
   const statusCatalogs = new Map();
   function statusCatalog(column) {
@@ -277,6 +279,7 @@
     return statusVisible(node.k, node.r) || kids.length ? { ...node, kids } : null;
   }
   function foldState(key) {
+    if (key.startsWith("left-owner-")) return ownerFolded;
     return key.startsWith("left-") && treeSearch ? searchFolded : folded;
   }
   const knownBranches = new Set();
@@ -651,6 +654,9 @@
   }
   function quickChoice(id) {
     return quickSelections[id] || [];
+  }
+  function projectOwnerFilterActive() {
+    return view === "projects" && quickChoice("ownerFilter").length > 0;
   }
   function draftAdvancedRule() {
     return {
@@ -2218,7 +2224,8 @@
       ],
       [
         "ownerFilter",
-        [...new Map(scope.flatMap(([kind, row]) => ownerOptions(kind, row))).entries()]
+        [...new Map(scope.flatMap(([kind, row]) =>
+          view === "projects" && kind === "actions" && !actionPlacements(row).length ? [] : ownerOptions(kind, row))).entries()]
           .sort((a, b) => a[1].localeCompare(b[1], "fr", {numeric:true})),
       ],
       [
@@ -2281,6 +2288,7 @@
   }
   function tree(k, r, filtered = false) {
     const hierarchy = ["projects", "streams", "tasks"].includes(k);
+    const filterByOwner = filtered && projectOwnerFilterActive();
     if (filtered) {
       if (!nativeMatch(k, r)) return null;
       // A shared action can match the filter even under an excluded branch.
@@ -2289,17 +2297,42 @@
     const kids = children(k, r)
       .map(([kind, row]) => tree(kind, row, filtered))
       .filter(Boolean);
+    if (filterByOwner) kids.sort((a, b) => a.k === b.k ? Number(b.ownerMatch) - Number(a.ownerMatch) : 0);
     const visible = !filtered || matches(k, r);
     return visible ||
       kids.length ||
       (filtered &&
+        !filterByOwner &&
         editionEnabled &&
         hierarchy &&
         statusVisible(k, r) &&
         !norm($("search").value) &&
         advancedMatch(k, r))
-      ? { k, r, kids }
+      ? { k, r, kids, ownerMatch: filterByOwner && visible }
       : null;
+  }
+  function ownerBranches(roots) {
+    const groups = new Map([
+      ["projects", []], ["streams", []], ["tasks", []], ["actions", []],
+    ]);
+    function split(node) {
+      if (node.ownerMatch) return new Map([[node.k, node]]);
+      const byKind = new Map();
+      for (const child of node.kids) {
+        for (const [kind, part] of split(child)) {
+          if (!byKind.has(kind)) byKind.set(kind, { ...node, kids: [] });
+          byKind.get(kind).kids.push(part);
+        }
+      }
+      return byKind;
+    }
+    for (const root of roots) {
+      for (const [kind, part] of split(root)) groups.get(kind).push(part);
+    }
+    const labels = { projects: "Projets", streams: "Chantiers", tasks: "Tâches", actions: "Actions rattachées" };
+    return [...groups].map(([kind, nodes]) => nodes.length
+      ? `<section class="owner-results" data-owner-group="${kind}"><h3>${esc(cfg(kind).label || labels[kind])}</h3>${nodes.map(node => branch(node, "left-owner-" + kind)).join("")}</section>`
+      : "").join("");
   }
   function quickFieldSupported(field, column) {
     return field === "Avancement" ? /^(Numeric|Int)$/.test(column?.type || "") :
@@ -2310,11 +2343,11 @@
   }
   function branch(node, context, parent = null) {
     if (!node) return "";
-    const { k, r, kids } = node,
+    const { k, r, kids, ownerMatch } = node,
       key = `${context}:${k}:${r.id}`;
     if (!knownBranches.has(key)) {
       knownBranches.add(key);
-      if (context.startsWith("right-") || context.startsWith("left-"))
+      if (!context.startsWith("left-owner-") && (context.startsWith("right-") || context.startsWith("left-")))
         folded.add(key);
     }
     const open = !foldState(key).has(key);
@@ -2332,7 +2365,7 @@
       const enabled = quickFieldEditable(field, col(k, field));
       return `<button type="button" class="card-quick-button" data-quick-field="${field}" data-quick-kind="${k}" data-quick-id="${r.id}" ${enabled ? "" : "disabled"} aria-label="Modifier ${field === "Statut" ? "le statut" : "l’avancement"} de ${esc(title(k, r))}" title="${field}${enabled ? "" : " : champ non mappé, calculé ou non modifiable"}">${field === "Avancement" ? '<span aria-hidden="true">%</span>' : '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 6h12M9 12h12M9 18h12M3 6h2M3 12h2M3 18h2"/></svg>'}</button>`;
     }).join("")}</div>` : move;
-    return `<div class="tree-node" data-tree-kind="${k}" data-tree-id="${r.id}"><div class="tree-row" data-drop-kind="${k}" data-drop-id="${r.id}" ${movable && !hasMultipleParents(k, r) ? `draggable="${editionEnabled && !editing && !moving && !demo}" data-drag-kind="${k}" data-drag-id="${r.id}"` : ""}>${kids.length ? `<button class="fold" type="button" data-fold="${key}" aria-expanded="${open}" aria-label="${open ? "Plier" : "Déplier"} ${esc(title(k, r))}">${open ? "▾" : "▸"}</button>` : '<span class="fold-spacer"></span>'}${item(k, r, 0, context.startsWith("left-"), k === "actions" && context === "left-actions")}${quickButtons}</div>${kids.length ? `<div class="tree-children" ${open ? "" : "hidden"}>${kids.map((n) => branch(n, context, { k, r })).join("")}</div>` : ""}</div>`;
+    return `<div class="tree-node" data-tree-kind="${k}" data-tree-id="${r.id}"><div class="tree-row" data-drop-kind="${k}" data-drop-id="${r.id}" ${ownerMatch ? "data-owner-match" : ""} ${movable && !hasMultipleParents(k, r) ? `draggable="${editionEnabled && !editing && !moving && !demo}" data-drag-kind="${k}" data-drag-id="${r.id}"` : ""}>${kids.length ? `<button class="fold" type="button" data-fold="${key}" aria-expanded="${open}" aria-label="${open ? "Plier" : "Déplier"} ${esc(title(k, r))}">${open ? "▾" : "▸"}</button>` : '<span class="fold-spacer"></span>'}${item(k, r, 0, context.startsWith("left-"), k === "actions" && context === "left-actions")}${quickButtons}</div>${kids.length ? `<div class="tree-children" ${open ? "" : "hidden"}>${kids.map((n) => branch(n, context, { k, r })).join("")}</div>` : ""}</div>`;
   }
   let quickUpdate = null;
   function openQuickUpdate(k, id, field) {
@@ -2712,7 +2745,13 @@
     const query = norm($("search").value);
     if (query !== treeSearch) {
       searchFolded.clear();
+      ownerFolded.clear();
       treeSearch = query;
+    }
+    const owners = projectOwnerFilterActive() ? JSON.stringify([...quickChoice("ownerFilter")].sort()) : "";
+    if (owners !== projectOwners) {
+      ownerFolded.clear();
+      projectOwners = owners;
     }
     sortDescriptors.clear();
     scopeAllowed = new WeakMap();
@@ -2754,10 +2793,8 @@
         .map((r) => branch(tree(view, r, true), context))
         .join("");
     else {
-      html = outlineRows("projects")
-        .map((r) => branch(tree("projects", r, true), context))
-        .join("");
-      const orphans = [
+      const roots = outlineRows("projects").map(r => tree("projects", r, true)).filter(Boolean);
+      const orphanTrees = [
         ...outlineRows("streams")
           .filter((r) => !targets("streams", r, "Projet").length)
           .map((r) => ["streams", r]),
@@ -2765,14 +2802,18 @@
           .filter((r) => !targets("tasks", r, "Chantier").length)
           .map((r) => ["tasks", r]),
       ]
-        .map(([k, r]) => branch(tree(k, r, true), context))
-        .join("");
-      if (orphans) html += "<h3>Éléments sans parent reconnu</h3>" + orphans;
-      const standalone = ordered("actions")
-        .filter((r) => !actionPlacements(r).length)
-        .map((r) => branch(tree("actions", r, true), context))
-        .join("");
-      html += `<section class="unassigned" data-drop-kind="unassigned" data-drop-id="0"><h3>Actions sans rattachement au projet</h3>${standalone || '<p class="muted">Aucune action autonome.</p>'}</section>`;
+        .map(([k, r]) => tree(k, r, true)).filter(Boolean);
+      if (owners) html = ownerBranches([...roots, ...orphanTrees]);
+      else {
+        html = roots.map(node => branch(node, context)).join("");
+        const orphans = orphanTrees.map(node => branch(node, context)).join("");
+        if (orphans) html += "<h3>Éléments sans parent reconnu</h3>" + orphans;
+        const standalone = ordered("actions")
+          .filter((r) => !actionPlacements(r).length)
+          .map((r) => branch(tree("actions", r, true), context))
+          .join("");
+        html += `<section class="unassigned" data-drop-kind="unassigned" data-drop-id="0"><h3>Actions sans rattachement au projet</h3>${standalone || '<p class="muted">Aucune action autonome.</p>'}</section>`;
+      }
     }
     $("list").innerHTML =
       `<div class="actions"><button data-new="${view === "projects" ? "projects" : view}">+ ${view === "projects" ? cfg("projects").label || "Projet" : view === "notes" ? cfg("notes").label || "Note / réunion" : view === "streams" ? cfg("streams").label || "Chantier" : cfg("actions").label || "Action"}</button>${view === "notes" ? '<button type="button" data-meeting-followup>Suivi</button>' : view === "actions" ? '<button type="button" data-action-followup>Suivi</button>' : ""}${view === "actions" ? "" : '<button data-fold-all="close">Tout plier</button><button data-fold-all="open">Tout déplier</button>'}</div>` +
@@ -3343,10 +3384,11 @@
       if (!["projects", "streams", "notes", "actions"].includes(saved?.view)) return;
       pendingWorkspaceLocation = saved;
       setTrackingView(saved.view === "streams" && !phoneMode ? "projects" : saved.view);
-      for (const [key, set] of [["folded", folded], ["known", knownBranches], ["searchFolded", searchFolded]]) {
+      for (const [key, set] of [["folded", folded], ["known", knownBranches], ["searchFolded", searchFolded], ["ownerFolded", ownerFolded]]) {
         if (Array.isArray(saved[key])) for (const value of saved[key]) set.add(value);
       }
       treeSearch = typeof saved.treeSearch === "string" ? saved.treeSearch : "";
+      projectOwners = typeof saved.projectOwners === "string" ? saved.projectOwners : "";
       $("advancedFilters").open = saved.advancedOpen === true;
       $("hierarchySortSettings").open = saved.sortOpen === true;
       if (phoneMode) setPhoneFiltersOpen(saved.phoneFiltersOpen === true);
@@ -3364,6 +3406,8 @@
         folded: [...folded],
         known: [...knownBranches],
         searchFolded: [...searchFolded],
+        ownerFolded: [...ownerFolded],
+        projectOwners,
         treeSearch,
         scroll: paneScroll(),
         phoneDetail: document.body.classList.contains("phone-detail"),
@@ -3468,6 +3512,8 @@
       ),
       folded: [...folded],
       searchFolded: [...searchFolded],
+      ownerFolded: [...ownerFolded],
+      projectOwners,
       known: [...knownBranches],
       scroll: paneScroll(),
       focus,
@@ -3525,6 +3571,9 @@
     location.folded.forEach((key) => folded.add(key));
     searchFolded.clear();
     (location.searchFolded || []).forEach((key) => searchFolded.add(key));
+    ownerFolded.clear();
+    (location.ownerFolded || []).forEach(key => ownerFolded.add(key));
+    projectOwners = location.projectOwners || "";
     treeSearch = norm(location.filters.search || "");
     knownBranches.clear();
     location.known.forEach((key) => knownBranches.add(key));
@@ -5178,7 +5227,7 @@
     let ancestor=item.closest('.tree-children');
     while(ancestor) {
       const toggle=ancestor.parentElement.querySelector(':scope > .tree-row > [data-fold]');
-      if(toggle){folded.delete(toggle.dataset.fold);searchFolded.delete(toggle.dataset.fold);}
+      if(toggle){folded.delete(toggle.dataset.fold);searchFolded.delete(toggle.dataset.fold);ownerFolded.delete(toggle.dataset.fold);}
       ancestor=ancestor.parentElement.parentElement?.closest('.tree-children');
     }
     selectRecord(kind,id,null);

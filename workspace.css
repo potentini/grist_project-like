@@ -534,6 +534,17 @@ select[multiple] {
 .item[data-kind]:hover {
   background: var(--level-hover);
 }
+.owner-results h3 {
+  margin: 14px 0 4px;
+  font-size: .9rem;
+}
+.tree-row[data-owner-match] > .item {
+  background: #fff5dc;
+  box-shadow: inset 0 0 0 1px #caa855;
+}
+.tree-row[data-owner-match] > .item:hover {
+  background: #fff0c7;
+}
 .item-kind {
   display: block;
   color: #43516a;
