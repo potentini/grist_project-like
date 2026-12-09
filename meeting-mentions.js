@@ -325,7 +325,7 @@ window.MeetingMentions = (() => {
         const full = linkFull(candidate, block, occupied);
         const allowed = ctx.canLink(candidate.kind, block);
         return { candidate, ref: {kind: candidate.kind, id: candidate.id}, label: candidate.label,
-          disabled: !allowed || full, path: candidate.path,
+          disabled: !allowed || full, path: candidate.path, dates: candidate.dates,
           reason: full ? 'Référence simple : retirez le rattachement actuel avant d’en choisir un autre.' : !allowed ? ctx.linkHint?.(candidate.kind) : '' };
       });
       if (todo) {
@@ -367,6 +367,11 @@ window.MeetingMentions = (() => {
           : 'Rattachement non modifiable : vérifier le mapping du point.';
         path.textContent = option.disabled ? option.reason || mappingHint : option.path || '';
         button.append(title, path);
+        if (option.dates) {
+          const dates = document.createElement('small');
+          dates.textContent = option.dates;
+          button.append(dates);
+        }
         button.onclick = () => choose(index);
         (group || menu).append(button);
       });

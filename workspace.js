@@ -4376,7 +4376,11 @@
         targets(kind, row, "Chantier").flatMap(s => [...targets("streams", s, "Projet").map(p => ["projects", p]), ["streams", s]]);
       const path = [...parents.map(([kind, row]) => title(kind, row)), title(kind, row)].join(" › ");
       const name = title(kind, row), code = val(kind, row, "Code");
-      const entry = { kind, id: row.id, path, label: (cfg(kind).label || schemas[kind].label) + " — " + name,
+      const dates = [["DateDebut", "Début"], ["DateFin", "Fin"]].flatMap(([field, label]) => {
+        const day = dateText(val(kind, row, field));
+        return day ? [label + " : " + (/^\d{4}-\d{2}-\d{2}$/.test(day) ? day.split("-").reverse().join("/") : day)] : [];
+      }).join(" · ");
+      const entry = { kind, id: row.id, path, dates, label: (cfg(kind).label || schemas[kind].label) + " — " + name,
         ancestors: [...new Set(parents.map(([kind, row]) => kind + ":" + row.id))], ownSearch: name + " " + code,
         suggestible: !inactive(kind, row) && !closed(kind, row),
         search: path + " " + code + " " + parents.map(([kind, row]) => val(kind, row, "Code")).join(" ") };
