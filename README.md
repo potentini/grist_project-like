@@ -457,7 +457,7 @@ Mappez le champ **Statut** de chaque projet, chantier, tâche et action sur sa c
 
 ### Agrandir et conserver les éléments issus des notes
 
-**Agrandir la prise de notes** ouvre un éditeur occupant une grande partie de l’écran. **Réduire** revient au formulaire avec la saisie conservée. **Enregistrer** valide la réunion et les éléments préparés.
+Une icône **Agrandir la prise de notes**, en haut à droite du champ, ouvre un éditeur occupant une grande partie de l’écran. **Réduire** revient au formulaire avec la saisie conservée. **Enregistrer** valide la réunion et les éléments préparés.
 
 Les paragraphes devenus des points restent visibles dans les notes de la réunion sous forme de blocs liés. En modification, le bloc **Échanges du point** met à jour le point existant. Les actions créées avec `!todo` restent accessibles par un lien, avec leur commentaire en lecture seule. La fiche de l’action permet de la modifier.
 

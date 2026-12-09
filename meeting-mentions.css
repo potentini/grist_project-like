@@ -76,3 +76,18 @@ body.phone-mode .meeting-mentions input, body.phone-mode .meeting-mentions texta
 .expanded-note-body .expand-note-editor { display: none; }
 .linked-note-item { display: block; padding: 10px; margin: 8px 0; border-left: 3px solid #007c68; background: #f4faf7; }
 .linked-note-item > .text { display: block; white-space: pre-wrap; margin-top: 6px; }
+
+.note-editor-shell { position: relative; min-width: 0; width: 100%; }
+#editForm .note-editor-shell > textarea { padding-right: 36px; box-sizing: border-box; }
+#editForm .note-editor-shell > .expand-note-editor {
+  position: absolute; top: 4px; right: 4px; display: grid; place-items: center;
+  width: 26px; height: 26px; margin: 0; padding: 0;
+  border: 1px solid #ccd5e2; border-radius: 5px; background: #fff; color: #23334a;
+}
+#editForm .expanded-note-body .note-editor-shell > .expand-note-editor { display: none; }
+:is(#detail, #editor) #editForm .expanded-note-body .note-editor-shell > textarea {
+  min-height: 48dvh; height: auto; max-height: none; padding-right: 10px; resize: vertical;
+}
+@media (pointer: coarse) {
+  #editForm .note-editor-shell > .expand-note-editor { width: 30px; height: 30px; }
+}

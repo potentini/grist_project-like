@@ -81,12 +81,18 @@ window.MeetingMentions = (() => {
     }
     const expand = document.createElement('button');
     expand.type = 'button'; expand.className = 'expand-note-editor';
-    expand.textContent = 'Agrandir la prise de notes';
+    expand.setAttribute('aria-label', 'Agrandir la prise de notes');
+    expand.title = 'Agrandir la prise de notes';
+    expand.innerHTML = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M3 3l6 6m12-6-6 6M3 21l6-6m12 6-6-6"/></svg>';
+    const editorShell = document.createElement('div');
+    editorShell.className = 'note-editor-shell';
+    content.before(editorShell);
+    editorShell.append(content, expand);
     const placeholder = document.createComment('note editor position');
     let dialog = null;
     expand.onclick = () => {
       if (dialog) return;
-      const wrapper = content.closest('[data-slot], label') || content;
+      const wrapper = editorShell;
       const host = wrapper.parentNode;
       host.insertBefore(placeholder, wrapper);
       dialog = document.createElement('dialog');
@@ -108,14 +114,14 @@ window.MeetingMentions = (() => {
       body.append(wrapper, root);
       dialog.addEventListener('close', () => {
         placeholder.replaceWith(wrapper);
-        content.after(root);
+        editorShell.after(root);
         dialog.remove(); dialog = null;
         content.focus();
       }, { once: true });
       dialog.showModal();
       content.focus();
     };
-    root.prepend(expand);
+
 
     const menu = document.createElement('div');
     menu.className = 'mention-menu'; menu.id = 'mention-menu-' + crypto.randomUUID();
@@ -913,7 +919,7 @@ window.MeetingMentions = (() => {
           controlsBeforeLock.clear();
         }
       },
-      destroy() { if (dialog) dialog.close(); dead = true; clearTimeout(timer); closeMenu(); listeners.forEach(remove => remove()); api.lock(false); root.remove(); menu.remove(); },
+      destroy() { if (dialog) dialog.close(); dead = true; clearTimeout(timer); closeMenu(); listeners.forEach(remove => remove()); api.lock(false); root.remove(); menu.remove(); editorShell.before(content); editorShell.remove(); },
       draft: {
         capture: () => changed() || pending ? { version: 1, schema: ctx.schema, partial: true,
           blocks: copy(blocks.filter(blockChanged)), refs: ctx.kind === 'points' ? ctx.readRefs() : [],
