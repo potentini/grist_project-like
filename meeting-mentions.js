@@ -92,6 +92,7 @@ window.MeetingMentions = (() => {
     let dialog = null;
     expand.onclick = () => {
       if (dialog) return;
+      closeMenu();
       const wrapper = editorShell;
       const host = wrapper.parentNode;
       host.insertBefore(placeholder, wrapper);
@@ -112,7 +113,11 @@ window.MeetingMentions = (() => {
       dialog.append(header, body);
       form.append(dialog);
       body.append(wrapper, root);
+      // Suggestions must belong to the active modal to remain clickable.
+      dialog.append(menu);
       dialog.addEventListener('close', () => {
+        closeMenu();
+        form.append(menu);
         placeholder.replaceWith(wrapper);
         editorShell.after(root);
         dialog.remove(); dialog = null;
