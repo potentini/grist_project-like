@@ -363,7 +363,7 @@ Le récapitulatif **Renvois à enregistrer** affiche les destinations et indique
 
 ### Créer une action dans les notes avec `!todo`
 
-Tapez par exemple « Relancer le prestataire !todo », puis choisissez **Créer une action**. Le titre proposé vient de la ligne du marqueur. Le paragraphe entier fournit le commentaire de l’action et reste dans les notes. Cliquez ou touchez le marqueur `![Action]` pour ouvrir directement les réglages du brouillon. Selon le mapping, vous pouvez rechercher un autre responsable dans **Équipe** et choisir une **Date de fin**, au calendrier ou avec **Aujourd’hui**, **Demain** et **Dans une semaine**. Le marqueur indique le responsable et la date après validation dans le brouillon. Un paragraphe peut préparer une action. À l’enregistrement, elle rejoint **À faire** avec sa réunion d’origine et avec son point si le texte fait partie d’un point ou si le même paragraphe utilise `@` ou `#`. Le brouillon local conserve les mentions et les choix jusqu’à l’enregistrement.
+Tapez par exemple « Relancer le prestataire !todo », puis choisissez **Créer une action**. Le titre proposé vient de la ligne du marqueur. Le paragraphe entier fournit le commentaire de l’action et reste dans les notes. Cliquez ou touchez le marqueur `![Action]` pour ouvrir directement les réglages du brouillon. Selon le mapping, vous pouvez rechercher un autre responsable dans **Équipe** et choisir une **Date de fin**, au calendrier ou avec **Aujourd’hui**, **Demain** et **Dans une semaine**. Le marqueur indique le responsable et la date après validation dans le brouillon. Un paragraphe peut préparer plusieurs actions avec plusieurs marqueurs `!todo`. À l’enregistrement, elle rejoint **À faire** avec sa réunion d’origine et avec son point si le texte fait partie d’un point ou si le même paragraphe utilise `@` ou `#`. Le brouillon local conserve les mentions et les choix jusqu’à l’enregistrement.
 
 Mappez **Actions.Titre** et **Actions.NoteOrigine** pour disposer du raccourci. **Actions.PointOrigine** est requis pour conserver le point d’origine, **Actions.Commentaire** reçoit le texte du paragraphe lorsqu’il est modifiable et **Actions.DateFin** active le champ Échéance.
 
@@ -453,3 +453,12 @@ Dans **Notes et réunions → Suivi**, **Projet** est sélectionné à l’ouver
 ### Table commune Statuts
 
 Mappez le champ **Statut** de chaque projet, chantier, tâche et action sur sa colonne de référence vers la table **Statuts**. Le widget reconnaît les colonnes **Code**, **Libellé**, **Catégorie**, **Couleur** et **Ordre** d’après leur nom ou leur libellé. **Catégorie** vaut **Ouvert**, **Terminé** ou **Annulé**. Le bouton **Statut** présente les références dans l’ordre défini. Les cartes affichent le libellé en texte simple. La colonne **Couleur** s’applique aux barres et jalons lorsque la timeline est colorée par statut. Les anciens statuts Texte et Choix restent pris en charge.
+
+
+### Agrandir et conserver les éléments issus des notes
+
+**Agrandir la prise de notes** ouvre un éditeur occupant une grande partie de l’écran. **Réduire** revient au formulaire avec la saisie conservée. **Enregistrer** valide la réunion et les éléments préparés.
+
+Les paragraphes devenus des points restent visibles dans les notes de la réunion sous forme de blocs liés. En modification, le bloc **Échanges du point** met à jour le point existant. Les actions créées avec `!todo` restent accessibles par un lien, avec leur commentaire en lecture seule. La fiche de l’action permet de la modifier.
+
+Les liens sont conservés dans le texte Grist sous la forme `[[point:123]]` ou `[[action:456]]`. Le widget affiche le contenu courant des lignes accessibles correspondantes. Les anciens points retrouvent un lien lors du prochain enregistrement de leur réunion depuis cet éditeur.

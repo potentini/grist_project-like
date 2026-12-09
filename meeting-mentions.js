@@ -8,6 +8,9 @@ window.MeetingMentions = (() => {
     const { form, content } = ctx;
     if (!content || content.tagName !== 'TEXTAREA' || !ctx.enabled) return null;
     const pointEnabled = ctx.pointEnabled !== false;
+    const savedLinks = ctx.kind === 'notes' ? [...content.value.matchAll(/\[\[(point|action):(\d+)\]\]/g)].map(match => match[0]) : [];
+    if (savedLinks.length) content.value = content.value.replace(/\[\[(point|action):(\d+)\]\]/g, '').trim();
+
     const initialBlocks = copy(ctx.blocks || []);
     const initialByUid = new Map(initialBlocks.map(b => [b.uid, b]));
     const blockChanged = b => {
@@ -70,6 +73,50 @@ window.MeetingMentions = (() => {
     const recap = document.createElement('div'); recap.className = 'mention-forward-summary'; recap.hidden = true;
     root.append(hint, toolbar, notice, recap, proposalBox, pointChips, cards);
     content.after(root);
+    if (ctx.linkedActions) {
+      const linked = document.createElement('div');
+      linked.className = 'linked-note-actions';
+      linked.innerHTML = ctx.linkedActions;
+      root.append(linked);
+    }
+    const expand = document.createElement('button');
+    expand.type = 'button'; expand.className = 'expand-note-editor';
+    expand.textContent = 'Agrandir la prise de notes';
+    const placeholder = document.createComment('note editor position');
+    let dialog = null;
+    expand.onclick = () => {
+      if (dialog) return;
+      const wrapper = content.closest('[data-slot], label') || content;
+      const host = wrapper.parentNode;
+      host.insertBefore(placeholder, wrapper);
+      dialog = document.createElement('dialog');
+      dialog.className = 'expanded-note-editor';
+      const header = document.createElement('header');
+      const heading = document.createElement('strong'); heading.textContent = 'Prise de notes';
+      dialog.setAttribute('aria-label', 'Prise de notes agrandie');
+      const close = document.createElement('button'); close.type = 'button'; close.textContent = 'Réduire';
+      close.onclick = () => dialog.close();
+      const save = document.createElement('button'); save.type = 'button'; save.textContent = 'Enregistrer';
+      save.onclick = () => {
+        dialog.close();
+        form.querySelector('#save')?.click();
+      };
+      header.append(heading, save, close);
+      const body = document.createElement('div'); body.className = 'expanded-note-body';
+      dialog.append(header, body);
+      form.append(dialog);
+      body.append(wrapper, root);
+      dialog.addEventListener('close', () => {
+        placeholder.replaceWith(wrapper);
+        content.after(root);
+        dialog.remove(); dialog = null;
+        content.focus();
+      }, { once: true });
+      dialog.showModal();
+      content.focus();
+    };
+    root.prepend(expand);
+
     const menu = document.createElement('div');
     menu.className = 'mention-menu'; menu.id = 'mention-menu-' + crypto.randomUUID();
     menu.setAttribute('popover', 'manual'); menu.setAttribute('role', 'listbox');
@@ -271,8 +318,7 @@ window.MeetingMentions = (() => {
           reason: full ? 'Référence simple : retirez le rattachement actuel avant d’en choisir un autre.' : !allowed ? ctx.linkHint?.(candidate.kind) : '' };
       });
       if (todo) {
-        const existing = mentionsIn(p.value.slice(p.start, p.end)).some(mention => mention.todo);
-        if (!existing) options.push({ todo: true, label: 'Créer une action' });
+        options.push({ todo: true, label: 'Créer une action' });
       } else if (current) options.unshift({ remove: true, label: 'Retirer cette mention' }, { search: true, label: 'Rechercher un autre choix…' });
       else if (!forwarding && ctx.kind !== 'actions') options.push({ ref: null, label: ctx.kind === 'notes' && !block
         ? 'Créer un point sans rattachement' : 'Ne pas ajouter de rattachement' });
@@ -317,7 +363,7 @@ window.MeetingMentions = (() => {
       count.textContent = matches.length > 12 ? `${matches.length} résultats — précisez la recherche.`
         : matches.length ? `${matches.length} résultat(s)` : options.some(option => option.future) ? 'Aucune séance trouvée.' : 'Aucun élément trouvé.';
       if (!todo) menu.append(count);
-      else if (!options.length) { count.textContent = 'Ce paragraphe contient déjà une action à enregistrer.'; menu.append(count); }
+      else if (!options.length) { count.textContent = 'Aucune action proposée.'; menu.append(count); }
       menu.hidden = false;
       textarea.setAttribute('aria-controls', menu.id); textarea.setAttribute('aria-expanded', 'true');
       if (active >= 0) textarea.setAttribute('aria-activedescendant', menu.id + '-' + active);
@@ -759,7 +805,7 @@ window.MeetingMentions = (() => {
         const point = parsed.mentions.find(mention => mention.ref || mention.destination);
         const uid = 'inline:' + i;
         addTodos(parts[i], parsed, point ? uid : null);
-        if (!point || parsed.mentions.some(mention => mention.todo)) remaining.push({ i, value: parsed.text });
+        remaining.push({ i, value: point ? `[[point:${uid}]]` : parsed.text });
         if (point) preparedBlocks.push(applyMentions({
           uid, id: null, title: titleAt(parts[i], point.start) || 'Nouveau point',
           content: text, decision: '', refs: [], base: null, lockedRefs: [],
@@ -823,7 +869,10 @@ window.MeetingMentions = (() => {
       const { preparedBlocks, general, todos } = inlineMentions.size ? materialize() : { preparedBlocks: blocks, general: content.value };
       const state = { version: 1, schema: ctx.schema, blocks: copy(preparedBlocks), refs: ctx.kind === 'points' ? ctx.readRefs() : [], baseRefs: copy(pointBaseRefs), touched, pending: copy(pending), ...forwardState(preparedBlocks, false),
         ...(todos?.length ? { todoSchema: ctx.todo.schema, todos } : {}) };
-      return { state, general };
+      const links = ctx.kind === 'notes' ? [...savedLinks,
+        ...preparedBlocks.map(block => `[[point:${block.id || block.uid}]]`),
+        ...(todos || []).map(todo => `[[action:${todo.id}]]`)] : [];
+      return { state, general: [general, ...[...new Set(links)].filter(link => !general.includes(link))].filter(Boolean).join('\n\n') };
     }
     function compatible(state) {
       const future = state?.futureMeetings;
@@ -849,7 +898,7 @@ window.MeetingMentions = (() => {
     function validRefs(refs) { return Array.isArray(refs) && refs.every(r => r && kinds.includes(r.kind) && Number.isInteger(r.id) && r.id > 0); }
     const api = {
       snapshot, changed,
-      needsTransaction: () => ctx.kind === 'notes' ? changed() : touched,
+      needsTransaction: () => ctx.kind === 'notes' ? changed() || savedLinks.length > 0 : touched,
       assertReady() { if (proposal) throw Error('Validez ou annulez la transformation du paragraphe avant d’enregistrer.'); },
       get pending() { return pending; },
       setPending(plan) { pending = copy(plan); notify(); },
@@ -864,7 +913,7 @@ window.MeetingMentions = (() => {
           controlsBeforeLock.clear();
         }
       },
-      destroy() { dead = true; clearTimeout(timer); closeMenu(); listeners.forEach(remove => remove()); api.lock(false); root.remove(); menu.remove(); },
+      destroy() { if (dialog) dialog.close(); dead = true; clearTimeout(timer); closeMenu(); listeners.forEach(remove => remove()); api.lock(false); root.remove(); menu.remove(); },
       draft: {
         capture: () => changed() || pending ? { version: 1, schema: ctx.schema, partial: true,
           blocks: copy(blocks.filter(blockChanged)), refs: ctx.kind === 'points' ? ctx.readRefs() : [],

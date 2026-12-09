@@ -150,7 +150,7 @@ const { make, setup } = require('./mentions-fixture.cjs');
         assert.equal(data.actions.filter(action => action.Titre === first.Titre).length, 1);
         assert.deepEqual(data.notes.at(-1).ParticipantsInternes, ['L', 9]);
         assert.deepEqual(data.notes.at(-1).PointsReportes, ['L', 2]);
-        assert.match(data.notes[0].Contenu, /Confirmer le calendrier/);
+        assert.ok(data.notes[0].Contenu.includes("[[point:2]]"));
 
         await view('actions');
         await page.locator('#list [data-new=actions]').click();

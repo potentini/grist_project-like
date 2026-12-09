@@ -143,7 +143,7 @@ window.MeetingPointPlan = (() => {
     const usedCodes = new Set((fresh.points || []).map(row => String(row[cfg('points').fields?.Code])));
     let order = Math.max(0, ...(fresh.points || []).map(row => Number(row[cfg('points').fields?.Ordre]) || 0));
     const forwardsByMeeting = new Map();
-    const pointsByUid = new Map();
+    const pointsByUid = new Map(), actionIdsByUid = new Map();
     for (const block of state.blocks) {
       const delta = {}, base = block.base || {};
       const id = block.id ?? pointId++;
@@ -246,6 +246,7 @@ window.MeetingPointPlan = (() => {
           do { value = 'A' + String(codeNumber++).padStart(3, '0'); } while (codes.has(value));
           delta[codeColumn.colId] = value;
         }
+        actionIdsByUid.set(todo.id, actionId);
         actions.push(['AddRecord', table('actions'), actionId++, delta]);
       }
     }
@@ -308,6 +309,16 @@ window.MeetingPointPlan = (() => {
         baseExpected('notes', id, delta, destination);
         actions.push(['UpdateRecord', table('notes'), id, delta]);
       }
+    }
+    const contentColumn = cfg('notes').fields?.Contenu;
+    const primaryFields = actions[0]?.[3];
+    if (contentColumn && typeof primaryFields?.[contentColumn] === 'string') {
+      primaryFields[contentColumn] = primaryFields[contentColumn].replace(/\[\[(point|action):([^\]]+)\]\]/g, (token, kind, uid) => {
+        if (/^\d+$/.test(uid)) return token;
+        const id = kind === 'point' ? pointsByUid.get(uid)?.id : actionIdsByUid.get(uid);
+        if (!id) throw Error('Le lien vers le point ou l’action préparée est introuvable.');
+        return `[[${kind}:${id}]]`;
+      });
     }
     return { version: 1, actions, expected, primaryId, newPrimary: !record };
   }

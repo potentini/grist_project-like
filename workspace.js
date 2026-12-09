@@ -3750,6 +3750,20 @@
       }[field] || field
     );
   }
+  function linkedNoteContent(text, onlyActions = false) {
+    return String(text || "").split(/(\[\[(?:point|action):\d+\]\])/g).map(part => {
+      const match = part.match(/^\[\[(point|action):(\d+)\]\]$/);
+      if (!match) return onlyActions ? "" : esc(part);
+      const kind = match[1] === "point" ? "points" : "actions";
+      if (onlyActions && kind !== "actions") return "";
+      const row = (data[kind] || []).find(row => row.id === Number(match[2]));
+      if (!row) return '<span class="muted">Élément lié indisponible</span>';
+      const content = kind === "points" ? ["Contenu", "Decision"] : ["Commentaire"];
+      return `<span class="linked-note-item"><button type="button" data-kind="${kind}" data-id="${row.id}">${esc(kindLabels[kind] + " · " + title(kind, row))}</button>${content.filter(field => val(kind, row, field)).map(field =>
+        `<span class="text">${esc(displayValue(kind, row, field))}</span>`).join("")}</span>`;
+    }).join("");
+  }
+
   function pointReading(point) {
     const texts = ["Contenu", "Decision"].filter(field => val("points", point, field)).map(field =>
       `<h4>${field === "Contenu" ? "Notes" : "Décision"}</h4><div class="text">${esc(displayValue("points", point, field))}</div>`);
@@ -3874,7 +3888,7 @@
     }
     for (const f of ["Contenu", "Decision", "Commentaire"]) {
       if (!visibleField(f)) continue;
-      const content = `<h3>${esc(cfg(k).fieldLabels?.[f] || (f === "Contenu" ? "Notes et décisions" : f))}</h3><div class="text" data-slot="${f}">${esc(displayValue(k, r, f))}</div>`;
+      const content = `<h3>${esc(cfg(k).fieldLabels?.[f] || (f === "Contenu" ? "Notes et décisions" : f))}</h3><div class="text" data-slot="${f}">${k === "notes" && f === "Contenu" && !showMapped ? linkedNoteContent(val(k, r, f)) : esc(displayValue(k, r, f))}</div>`;
       html += k === "notes" && f === "Contenu" && !showMapped
         ? `<section class="meeting-notes-reading">${content}</section>`
         : content;
@@ -4401,6 +4415,7 @@
       note.id, new Set(values(val("notes", note, "PointsReportes")).map(Number)),
     ]));
     const composer = MeetingMentions.create({ kind: k, form, content, enabled: true, schema: meetingMentionSchema(k), candidates, blocks,
+      linkedActions: k === "notes" && r ? linkedNoteContent(val(k, r, "Contenu"), true) : "",
       forwardSchema, meetings, today: localToday, todo, searchableSelect, pointEnabled: k !== "notes" || canCreate,
       future: forwardSchema ? futureMeetingOptions(meetings, forwardMeetings) : null,
       linkHint: k === "actions" ? actionMentionMappingHint : undefined,

@@ -67,3 +67,12 @@ body.phone-mode .meeting-mentions input, body.phone-mode .meeting-mentions texta
 .mention-todo .reference-options { position: static; max-height: 120px; }
 .mention-todo-buttons { display: flex; flex-wrap: wrap; gap: 5px; }
 .mention-todo-buttons button { width: auto; border-color: #ccd5e2; padding: 5px 8px; }
+.expanded-note-editor { width: min(96vw, 1500px); max-width: 96vw; height: 90dvh; max-height: 94dvh; padding: 0; border: 1px solid #b8c7db; border-radius: 9px; }
+.expanded-note-editor::backdrop { background: #18253880; }
+.expanded-note-editor > header { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid #ccd5e2; background: white; }
+.expanded-note-body { padding: 14px; height: calc(100% - 60px); overflow: auto; box-sizing: border-box; }
+.expanded-note-body > :first-child { display: block; width: 100%; }
+.expanded-note-body textarea { min-height: 35vh; width: 100%; box-sizing: border-box; }
+.expanded-note-body .expand-note-editor { display: none; }
+.linked-note-item { display: block; padding: 10px; margin: 8px 0; border-left: 3px solid #007c68; background: #f4faf7; }
+.linked-note-item > .text { display: block; white-space: pre-wrap; margin-top: 6px; }
