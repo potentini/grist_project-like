@@ -213,11 +213,16 @@ window.MeetingMentions = (() => {
       const rect = trigger.textarea.getBoundingClientRect(), vv = window.visualViewport;
       const top = vv?.offsetTop || 0, bottom = top + (vv?.height || innerHeight);
       const width = Math.min(Math.max(rect.width, 240), innerWidth - 16);
+      const expanded = dialog?.open && dialog.contains(trigger.textarea);
       const below = bottom - rect.bottom >= Math.min(260, rect.top - top);
+      const available = expanded ? bottom - top - 16 : below ? bottom - rect.bottom - 8 : rect.top - top - 8;
       Object.assign(menu.style, { position: 'fixed', inset: 'auto', margin: '0', width: width + 'px',
         left: Math.max(8, Math.min(rect.left, innerWidth - width - 8)) + 'px',
-        maxHeight: Math.max(70, Math.min(280, below ? bottom - rect.bottom - 8 : rect.top - top - 8)) + 'px' });
-      menu.style.top = (below ? rect.bottom : Math.max(top + 4, rect.top - menu.getBoundingClientRect().height)) + 'px';
+        maxHeight: Math.max(0, Math.min(280, expanded ? available : Math.max(70, available))) + 'px' });
+      const height = menu.getBoundingClientRect().height;
+      // A tall editor may fill the modal: let suggestions overlap it rather than shrink to a strip.
+      menu.style.top = (expanded ? Math.max(top + 8, Math.min(rect.bottom, bottom - height - 8))
+        : below ? rect.bottom : Math.max(top + 4, rect.top - height)) + 'px';
     }
     function paragraph(textarea) {
       const value = textarea.value, caret = textarea.selectionStart ?? value.length;
