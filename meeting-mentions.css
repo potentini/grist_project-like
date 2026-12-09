@@ -78,9 +78,9 @@ body.phone-mode .meeting-mentions input, body.phone-mode .meeting-mentions texta
 .linked-note-item > .text { display: block; white-space: pre-wrap; margin-top: 6px; }
 
 .note-editor-shell { position: relative; min-width: 0; width: 100%; }
-#editForm .note-editor-shell > textarea { padding-right: 36px; box-sizing: border-box; }
+#editForm .note-editor-shell > textarea { padding-right: 60px; box-sizing: border-box; }
 #editForm .note-editor-shell > .expand-note-editor {
-  position: absolute; top: 4px; right: 4px; display: grid; place-items: center;
+  position: absolute; top: 4px; right: 22px; display: grid; place-items: center;
   width: 26px; height: 26px; margin: 0; padding: 0;
   border: 1px solid #ccd5e2; border-radius: 5px; background: #fff; color: #23334a;
 }
