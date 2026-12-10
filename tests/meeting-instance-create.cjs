@@ -33,12 +33,16 @@ const fixture = require('./mentions-fixture.cjs');
       const editor = page.locator('#editor');
       await editor.locator('[name=Titre]').fill('Séance à préparer');
       await editor.locator('[name=Contenu]').fill('Brouillon de réunion en cours.');
-      const create = editor.getByRole('button',{name:'Créer une instance…',exact:true});
       const form = editor.locator('#instanceCreatorFields');
       const name = form.getByRole('textbox',{name:'Nom de l’instance'});
       const save = form.getByRole('button',{name:'Enregistrer l’instance'});
       const status = editor.locator('.instance-creator [role=status]');
-      await create.click();
+      const instancePicker = editor.locator('[data-search-for=Instance]');
+      await instancePicker.fill('Comité');
+      const firstOption = instancePicker.locator('..').getByRole('option').first();
+      assert.equal(await firstOption.innerText(), 'Créer une instance…');
+      if (width < 1000) await firstOption.tap();
+      else { await instancePicker.press('ArrowDown'); await instancePicker.press('Enter'); }
       await name.fill('Comité de pilotage');
       if (width === 1440) {
         await page.evaluate(()=>window.rejectWrite=true);
@@ -61,6 +65,23 @@ const fixture = require('./mentions-fixture.cjs');
       await editor.waitFor({state:'hidden'});
       assert.equal(await page.evaluate(()=>testDb.data.notes.at(-1).Instance),6);
       assert.equal(await page.evaluate(()=>testDb.data.notes.at(-1).Contenu),'Brouillon de réunion en cours.');
+      // The same leading command is available while editing an existing meeting.
+      await page.locator('#detail [data-edit]').click();
+      const editPicker = page.locator('#editForm [data-search-for=Instance]');
+      await editPicker.click();
+      const editOption = editPicker.locator('..').getByRole('option').first();
+      assert.equal(await editOption.innerText(), 'Créer une instance…');
+      if (width < 1000) await editOption.tap();
+      else await editOption.click();
+      await page.locator('#instanceCreatorFields input').fill('Instance en modification');
+      const editSave = page.getByRole('button', {name:'Enregistrer l’instance', exact:true});
+      if (width < 1000) await editSave.tap();
+      else await editSave.click();
+      await page.locator('#instanceCreatorFields').waitFor({state:'hidden'});
+      assert.equal(await page.locator('#editForm [name=Instance]').inputValue(), '7');
+      await page.locator('#save').click();
+      await page.locator('#editForm').waitFor({state:'hidden'});
+      assert.equal(await page.evaluate(()=>testDb.data.notes.at(-1).Instance),7);
       assert.deepEqual(errors,[]);
       await context.close();
     }

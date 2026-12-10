@@ -65,6 +65,8 @@ Si vos données sont déjà structurées, poursuivez dans **Mapping**. Le bouton
 
 Pour un aperçu indépendant de Grist : servir le dossier avec `python -m http.server 8765`, puis ouvrir `index.html?demo=1` sur ce serveur. Cette démonstration contient des données fictives et reste en lecture seule. Ne pas ouvrir directement le fichier depuis le disque.
 
+Dans le formulaire réunion, **Créer une instance…** est proposé en premier dans la liste Instance, en création comme en modification. Le champ Instance doit référencer une table dédiée et afficher sa colonne **Titre** (Texte modifiable). La création enregistre immédiatement l’instance puis la sélectionne, sans enregistrer la réunion. Des colonnes Membres internes (Liste de références vers Collaborateurs), Membres externes (Texte), Responsable et Archive peuvent compléter cette table ; elles ne préremplissent pas encore les participants des réunions.
+
 ## Mapping et liens
 
 Chaque objet doit utiliser une table distincte. Seul Titre est requis pour créer une ligne ; les parents doivent être mappés pour construire l’arbre. Tous les champs des CSV proposés sont configurables.

@@ -1,6 +1,6 @@
 window.workspaceReferencePicker = (() => {
   const norm = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/gi, "").toLowerCase();
-  function searchableSelect(select, {label: caption, listId, placeholder = "Choisir ou rechercher…", emptyLabel = "", floating = false}) {
+  function searchableSelect(select, {label: caption, listId, placeholder = "Choisir ou rechercher…", emptyLabel = "", floating = false, leadingActions = []}) {
       const wrapper = document.createElement("div");
       wrapper.className = "reference-picker";
       const input = document.createElement("input"), list = document.createElement("div");
@@ -84,20 +84,26 @@ window.workspaceReferencePicker = (() => {
             !o.disabled &&
             (!query || norm(o.textContent + " " + (o.dataset.search || "")).includes(norm(query))),
         );
+        options.unshift(...leadingActions.map(action => ({ textContent: action.label, action })));
         list.replaceChildren();
         for (const [i, option] of options.entries()) {
           const item = document.createElement("div");
           item.id = list.id + "-" + i;
           item.setAttribute("role", "option");
-          item.setAttribute("aria-selected", String(option.selected));
+          item.setAttribute("aria-selected", String(!!option.selected));
           item.textContent =
-            (select.multiple ? (option.selected ? "☑ " : "☐ ") : "") +
+            (select.multiple && !option.action ? (option.selected ? "☑ " : "☐ ") : "") +
             option.textContent;
           if (i === active) {
             item.classList.add("active");
             input.setAttribute("aria-activedescendant", item.id);
           }
           const choose = () => {
+            if (option.action) {
+              close();
+              option.action.choose();
+              return;
+            }
             if (select.multiple) {
               if (!option.value) {
                 for (const o of select.options) o.selected = false;
@@ -147,6 +153,8 @@ window.workspaceReferencePicker = (() => {
               ) <= 10;
             touchStart = null;
             if (tap) {
+              // Actions may move focus and layout; run once on the native click.
+              if (option.action) return;
               event.preventDefault();
               touchChosenAt = Date.now();
               choose();

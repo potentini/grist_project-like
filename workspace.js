@@ -4502,6 +4502,9 @@
     const submit = fields.querySelector("[data-instance-save]");
     const cancel = fields.querySelector("[data-instance-cancel]");
     const status = block.querySelector("[role=status]");
+    // Keep focus in the name field: focusing a button near the bottom of an inline
+    // form can scroll it away between pointerdown and click.
+    for (const button of [submit, cancel]) button.addEventListener("mousedown", event => event.preventDefault());
     function show(open) {
       fields.hidden = !open;
       toggle.setAttribute("aria-expanded", String(open));
@@ -4806,7 +4809,7 @@
     }
     syncHierarchy("", !r);
     searchableEditorFields(k);
-    if (k === "notes" && !r) addInstanceCreator();
+    if (k === "notes") addInstanceCreator();
     const origin = $("editForm").elements.namedItem("PointOrigine");
     if (k === "actions" && origin?.value)
       origin.dispatchEvent(new Event("change", { bubbles: true }));
@@ -4839,6 +4842,12 @@
       editorSearchObservers.push(searchableSelect(select, {
         label: fieldLabel(kind, select.name),
         listId: "editor-options-" + ++number,
+        leadingActions: kind === "notes" && select.name === "Instance" && instanceNameColumn(col("notes", "Instance"))
+          ? [{ label: "Créer une instance…", choose: () => {
+            const toggle = $("editForm").querySelector(".instance-creator > button");
+            if (toggle?.getAttribute("aria-expanded") === "false") toggle.click();
+            else $("editForm").querySelector("#instanceCreatorFields input")?.focus();
+          } }] : [],
         placeholder: !editing?.r && select.name === "Responsable" && col(kind, "Responsable")?.formula
           ? "Choisir ou rechercher… (vous si laissé vide)"
           : "Choisir ou rechercher…",
