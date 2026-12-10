@@ -69,6 +69,18 @@ Vérifier et mapper ces champs avant utilisation ; aucune colonne n’est créé
 
 Questions ouvertes : conversions entre projets différents ; choix détaillés des destinations dans une cascade ; présentation de l’historique des réaffectations et traitement des champs non compatibles. Le périmètre de la première version reste à valider.
 
+## Instances : mapping des membres et participants des réunions
+
+Statut : ajouté le 10 décembre 2026, à développer ultérieurement. La création d’une instance par son titre depuis le formulaire réunion est déjà disponible, en tête du sélecteur Instance.
+
+- Prévoir un mapping dédié de la table Instances : Titre (Texte modifiable), Membres internes (Liste de références vers Collaborateurs) et Membres externes (Texte). Responsable (Référence vers Collaborateurs) et Archive (Booléen) restent facultatifs. La date appartient à chaque réunion.
+- Préremplir les participants internes et externes d’une nouvelle réunion à partir de l’instance choisie, en conservant la possibilité de les ajuster pour cette séance.
+- Permettre de renseigner les membres lors de la création ou modification d’une instance depuis le widget.
+- Définir le comportement lors d’un changement d’instance après saisie : préserver les participants ajoutés manuellement et éviter les doublons. Ne pas modifier rétroactivement les participants des réunions existantes lorsque les membres d’une instance changent.
+- Préserver les valeurs par défaut liées au compte connecté et les règles d’accès Grist ; l’appartenance à une instance ne doit pas élargir implicitement les droits sur les réunions passées.
+
+Actuellement, seule la référence Réunions → Instance et son titre affiché sont utilisés ; les membres de l’instance ne préremplissent pas les participants. Cette inscription ne déclenche pas leur développement.
+
 ## Réunions récurrentes et continuité des points de discussion
 
 Statut : le renvoi manuel est disponible. La reprise automatique et les échanges propres à chaque séance restent à concevoir.
