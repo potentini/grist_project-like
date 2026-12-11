@@ -675,7 +675,7 @@
     let wrapper = select.parentElement;
     if (wrapper.tagName === "LABEL") {
       const div = document.createElement("div");
-      div.className = "quick-filter";
+      div.className = "quick-filter " + wrapper.className;
       wrapper.replaceWith(div);
       while (wrapper.firstChild) div.append(wrapper.firstChild);
       wrapper = div;

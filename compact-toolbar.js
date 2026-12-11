@@ -43,12 +43,15 @@
   }
   const reset=$('resetFilters');reset.replaceChildren(document.createTextNode('×'));reset.title='Effacer les filtres';
   if(!document.body.classList.contains('phone-mode'))bar.append(reset);
-  const quick=['projectFilter','ownerFilter','statusFilter'].map(id=>$(id).closest('.quick-filter, label'));
-  quick.forEach(label=>label.classList.add('compact-quick-filter'));
+  const quickIds=['projectFilter','ownerFilter','statusFilter'];
   function layout() {
     const phone=document.body.classList.contains('phone-mode'), width=document.documentElement.clientWidth;
     if(document.body.classList.contains('personal-view') || phone && !document.body.classList.contains('phone-filters-open')) menus.forEach(menu=>menu.open=false);
-    quick.forEach((label,i)=>{
+    // Grist may replace the initial labels after its asynchronous startup.
+    // Always move the current wrappers, never detached startup elements.
+    quickIds.forEach((id,i)=>{
+      const label=$(id).closest('.quick-filter, label');
+      label.classList.add('compact-quick-filter');
       const overflow=!phone && (i===0?width<850:width<1100);
       (overflow?more:bar).append(label);
     });
