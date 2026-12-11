@@ -2867,7 +2867,7 @@
       }
     }
     $("list").innerHTML =
-      `<div class="actions"><button data-new="${view === "projects" ? "projects" : view}">+ ${view === "projects" ? cfg("projects").label || "Projet" : view === "notes" ? cfg("notes").label || "Note / réunion" : view === "streams" ? cfg("streams").label || "Chantier" : cfg("actions").label || "Action"}</button>${view === "notes" ? '<button type="button" data-meeting-followup>Suivi</button>' : view === "actions" ? '<button type="button" data-action-followup>Suivi</button>' : ""}${view === "actions" ? "" : '<button data-fold-all="close">Tout plier</button><button data-fold-all="open">Tout déplier</button>'}</div>` +
+      `<div class="actions"><button data-new="${view === "projects" ? "projects" : view}">+ ${view === "projects" ? cfg("projects").label || "Projet" : view === "notes" ? cfg("notes").label || "Note / réunion" : view === "streams" ? cfg("streams").label || "Chantier" : cfg("actions").label || "Action"}</button>${view === "notes" ? '<button type="button" data-meeting-followup>Suivi</button><button type="button" data-manage-instances>Gérer les instances</button>' : view === "actions" ? '<button type="button" data-action-followup>Suivi</button>' : ""}${view === "actions" ? "" : '<button data-fold-all="close">Tout plier</button><button data-fold-all="open">Tout déplier</button>'}</div>` +
       (html ||
         '<p class="empty">Aucun élément. Vérifiez le mapping ou ajustez les filtres.</p>');
     if(view==='notes' && (data.notes||[]).length) {
@@ -4023,6 +4023,7 @@
       scopeAllowed=new WeakMap();
       sortDescriptors.clear();
       await loadReferences();
+      try { await instanceManager.refresh(); } catch { /* Optional configuration may be unavailable under ACLs. */ }
       if (token !== request) return;
       if (personalActive) await refreshPersonalIdentity();
       if (token !== request) return;
@@ -4294,7 +4295,7 @@
     let options = [];
     if (reference) {
       options = tableRows(instance.type.split(":")[1])
-        .map(row => [row.id, refText(instance, row.id, null)]);
+        .filter(row => !instanceManager.archived(row.id)).map(row => [row.id, refText(instance, row.id, null)]);
     } else if (instance.type === "Choice") {
       try { options = (JSON.parse(instance.widgetOptions || "{}").choices || []).map(value => [value, value]); }
       catch {}
@@ -4809,7 +4810,7 @@
     }
     syncHierarchy("", !r);
     searchableEditorFields(k);
-    if (k === "notes") addInstanceCreator();
+    if (k === "notes") { addInstanceCreator(); instanceManager.attach($("editForm"), !r); }
     const origin = $("editForm").elements.namedItem("PointOrigine");
     if (k === "actions" && origin?.value)
       origin.dispatchEvent(new Event("change", { bubbles: true }));
@@ -5131,6 +5132,18 @@
       plan = { ...MeetingPointPlan.make({ kind, record, fields, state, fresh, cfg, col, inactive,
         actionRefFields: actionDirectFields, instances, ownerIds }),
         kind, recordId: record?.id ?? null, schema: state.schema, scope: noteDraftScope, signature };
+      // Future sessions prepared with # receive the same independent participant defaults.
+      if (state.futureMeetings?.length) {
+        await instanceManager.refresh();
+        for (const action of plan.actions) if (action[0] === "AddRecord" && action[1] === cfg("notes").table &&
+          (kind !== "notes" || action[2] !== plan.primaryId)) {
+          const defaults = instanceManager.defaultsFor(action[3][cfg("notes").fields.Instance]);
+          for (const [field, value] of Object.entries(defaults)) {
+            const column = field === "ParticipantsInternes" ? meetingGuestColumn() || col("notes",field) : col("notes",field);
+            if (column && !column.isFormula && !Object.hasOwn(action[3],column.colId)) action[3][column.colId]=value;
+          }
+        }
+      }
       meetingComposer.setPending(plan);
     }
     if (noteDrafts.flush() !== true)
@@ -6714,6 +6727,14 @@
       }
     }
   };
+  const instanceManager = window.createInstanceManager({
+    reference:()=>col("notes","Instance"), nameColumn:()=>instanceNameColumn(col("notes","Instance")),
+    columns:table=>meta.filter(c=>c.table===table), protectedTable:table=>Object.values(mapping).some(c=>c.table===table),
+    teamTable:()=>cfg("team").table, people:()=>tableRows(cfg("team").table).map(p=>({id:p.id,label:teamChoice(p)})),
+    identity:()=>personalIdentity.id, refreshIdentity:refreshPersonalIdentity, writable:()=>editionEnabled&&!demo, editing:()=>!!editing||moving,
+    refreshMetadata, rows, normalize:norm, message, searchableSelect, setOption:setWidgetOption,
+    updateReferences:(table,records)=>refRows.set(table,records),
+  });
   window.createMeetingFollowup?.({
     data:()=>data, view:()=>view, config:cfg, column:col, value:val, display:displayValue,
     values, targets, forwardedPoints, pointProjects, noteProjects, projectOf, title, fieldLabel, dateText, activityFor, activityLabel, meetingOrigin,

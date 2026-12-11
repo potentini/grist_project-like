@@ -143,8 +143,8 @@ html[data-project-popup] :is(#tableAddLevel1Btn,.table-actions-cell,#toggleMappi
 .reference-picker::after { content: "▾"; position: absolute; right: 7px; top: 5px; pointer-events: none; }
 .reference-source { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .reference-options { background: white; border: 1px solid var(--border); border-radius: 6px; overflow: auto; padding: 4px; font-size: 14px; }
-.reference-options > div { padding: 7px 9px; cursor: pointer; overflow-wrap: anywhere; }
-.reference-options > .active, .reference-options > div:hover { background: #eaf2fb; }
+.reference-options [role="option"], .reference-options .muted { padding: 7px 9px; cursor: pointer; overflow-wrap: anywhere; }
+.reference-options .active, .reference-options [role="option"]:hover { background: #eaf2fb; }
 
 body[data-planning-mode="timeline"] .planning-panes { flex-direction: row; }
 body[data-planning-mode="timeline"] #tableView { flex: 0 0 min(calc(var(--table-title-width, 240px) + 2px), 55%); }

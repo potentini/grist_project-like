@@ -965,16 +965,16 @@ body[data-current-view="notes"] .item[data-kind="actions"] {
   font-size: 14px;
   font-weight: normal;
 }
-.reference-options > div {
+.reference-options [role="option"], .reference-options .muted {
   padding: 7px 9px;
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.reference-options > [role="option"]:hover,
-.reference-options > .active {
+.reference-options [role="option"]:hover,
+.reference-options .active {
   background: #eaf2fb;
 }
-.reference-options > [aria-selected="true"] {
+.reference-options [aria-selected="true"] {
   color: #173f6b;
   font-weight: 600;
 }
@@ -1491,3 +1491,26 @@ body.phone-mode.personal-view :is(#phoneFilters, #resetFilters, #filterPanel) { 
   .personal-columns[data-active-due-group="mine"] [data-due-group="scope"],
   .personal-columns[data-active-due-group="scope"] [data-due-group="mine"] { display: none; }
 }
+
+/* Instance configuration stays within the meetings workflow. */
+.instances-dialog {
+  width: min(900px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  box-sizing: border-box;
+}
+.instances-dialog label { display: grid; gap: 6px; margin: 12px 0; }
+.instances-dialog :is(input:not([type=checkbox]), select, textarea) {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.instances-dialog .reference-picker { min-width: 0; }
+.reference-options label:has(input[type=checkbox]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  margin: 0;
+}
+.reference-options input[type=checkbox] { width: auto !important; min-width: 0; flex: 0 0 auto; }

@@ -71,7 +71,7 @@ Questions ouvertes : conversions entre projets différents ; choix détaillés d
 
 ## Instances : mapping des membres et participants des réunions
 
-Statut : ajouté le 10 décembre 2026, à développer ultérieurement. La création d’une instance par son titre depuis le formulaire réunion est déjà disponible, en tête du sélecteur Instance.
+Statut : développé le 11 décembre 2026. **Réunions → Gérer les instances** permet de configurer les colonnes, créer et modifier les instances, leurs membres, leur responsable et leur archivage. Les participants sont copiés à la création d’une séance et restent indépendants. Le sélecteur propose les instances actives dont le compte identifié est membre ou responsable, avec Tout afficher pour les autres instances actives accessibles. La création par le titre reste disponible en tête de liste.
 
 - Prévoir un mapping dédié de la table Instances : Titre (Texte modifiable), Membres internes (Liste de références vers Collaborateurs) et Membres externes (Texte). Responsable (Référence vers Collaborateurs) et Archive (Booléen) restent facultatifs. La date appartient à chaque réunion.
 - Préremplir les participants internes et externes d’une nouvelle réunion à partir de l’instance choisie, en conservant la possibilité de les ajuster pour cette séance.
@@ -79,7 +79,7 @@ Statut : ajouté le 10 décembre 2026, à développer ultérieurement. La créat
 - Définir le comportement lors d’un changement d’instance après saisie : préserver les participants ajoutés manuellement et éviter les doublons. Ne pas modifier rétroactivement les participants des réunions existantes lorsque les membres d’une instance changent.
 - Préserver les valeurs par défaut liées au compte connecté et les règles d’accès Grist ; l’appartenance à une instance ne doit pas élargir implicitement les droits sur les réunions passées.
 
-Actuellement, seule la référence Réunions → Instance et son titre affiché sont utilisés ; les membres de l’instance ne préremplissent pas les participants. Cette inscription ne déclenche pas leur développement.
+Un changement d’instance propose de remplacer les participants si ceux-ci ont été ajustés ; refuser conserve les participants saisis pour la séance. Aucune modification rétroactive ni nouvelle règle d’accès n’est appliquée aux réunions existantes.
 
 ## Réunions récurrentes et continuité des points de discussion
 

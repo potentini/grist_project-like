@@ -15,6 +15,8 @@ window.workspaceReferencePicker = (() => {
       list.id = listId;
       list.className = "reference-options";
       if (floating) list.setAttribute("popover", "manual");
+      const choices = document.createElement("div");
+      list.append(choices);
       list.setAttribute("role", "listbox");
       list.setAttribute("aria-label", caption);
       if (select.multiple) list.setAttribute("aria-multiselectable", "true");
@@ -81,11 +83,11 @@ window.workspaceReferencePicker = (() => {
       const draw = () => {
         const options = [...select.options].filter(
           (o) =>
-            !o.disabled &&
+            !o.disabled && !o.hidden &&
             (!query || norm(o.textContent + " " + (o.dataset.search || "")).includes(norm(query))),
         );
         options.unshift(...leadingActions.map(action => ({ textContent: action.label, action })));
-        list.replaceChildren();
+        choices.replaceChildren();
         for (const [i, option] of options.entries()) {
           const item = document.createElement("div");
           item.id = list.id + "-" + i;
@@ -164,15 +166,16 @@ window.workspaceReferencePicker = (() => {
             event.preventDefault();
             choose();
           };
-          list.append(item);
+          choices.append(item);
         }
         if (!options.length) {
           const empty = document.createElement("div");
           empty.className = "muted";
           empty.setAttribute("role", "status");
           empty.textContent = "Aucun résultat";
-          list.append(empty);
+          choices.append(empty);
         }
+        wrapper.dispatchEvent(new CustomEvent("pickerdraw", {detail:list}));
         list.hidden = !open;
         if (floating && open) {
           if (list.showPopover && !list.matches(":popover-open")) list.showPopover();

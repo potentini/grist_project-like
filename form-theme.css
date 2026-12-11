@@ -34,17 +34,17 @@ input:autofill {
   color: #23334a !important;
   color-scheme: light;
 }
-.reference-options > [role="option"],
-.reference-options > [role="option"]:hover,
-.reference-options > .active {
+.reference-options [role="option"],
+.reference-options [role="option"]:hover,
+.reference-options .active {
   color: #23334a !important;
   background: #fff !important;
 }
-.reference-options > [aria-selected="true"] {
+.reference-options [aria-selected="true"] {
   font-weight: 600;
 }
-.reference-options > [role="option"]:hover,
-.reference-options > .active {
+.reference-options [role="option"]:hover,
+.reference-options .active {
   text-decoration: underline;
 }
 .reference-options .muted {
