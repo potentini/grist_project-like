@@ -2867,7 +2867,7 @@
       }
     }
     $("list").innerHTML =
-      `<div class="actions"><button data-new="${view === "projects" ? "projects" : view}">+ ${view === "projects" ? cfg("projects").label || "Projet" : view === "notes" ? cfg("notes").label || "Note / réunion" : view === "streams" ? cfg("streams").label || "Chantier" : cfg("actions").label || "Action"}</button>${view === "notes" ? '<button type="button" data-meeting-followup>Suivi</button><button type="button" data-manage-instances>Gérer les instances</button>' : view === "actions" ? '<button type="button" data-action-followup>Suivi</button>' : ""}${view === "actions" ? "" : '<button data-fold-all="close">Tout plier</button><button data-fold-all="open">Tout déplier</button>'}</div>` +
+      `<div class="actions list-toolbar"><button data-new="${view === "projects" ? "projects" : view}">+ ${view === "projects" ? cfg("projects").label || "Projet" : view === "notes" ? cfg("notes").label || "Note / réunion" : view === "streams" ? cfg("streams").label || "Chantier" : cfg("actions").label || "Action"}</button>${view === "notes" ? '<button type="button" data-meeting-followup>Suivi</button><button type="button" data-manage-instances>Gérer les instances</button>' : view === "actions" ? '<button type="button" data-action-followup>Suivi</button>' : ""}${view === "actions" ? "" : '<button data-fold-all="close">Tout plier</button><button data-fold-all="open">Tout déplier</button>'}</div>` +
       (html ||
         '<p class="empty">Aucun élément. Vérifiez le mapping ou ajustez les filtres.</p>');
     if(view==='notes' && (data.notes||[]).length) {
@@ -4055,7 +4055,7 @@
                     k !== "points" && (!cfg(k).table || !cfg(k).fields?.Titre),
                 ).length
               ? "Mapping incomplet : choisissez les tables et leurs champs."
-              : `Données actualisées — ${Object.values(data).reduce((n, r) => n + r.length, 0)} lignes chargées.${nativeTable ? (nativeKind() ? (['notes','actions'].includes(view)&&['projects','streams','tasks'].includes(nativeKind()) ? " Le périmètre Grist de « " + nativeTable + " » ne limite pas la liste générale " + (view==='actions'?"des actions.":"des réunions.") : " Filtres Grist appliqués depuis « " + nativeTable + " ».") : " La table source « " + nativeTable + " » n’est pas mappée : ses filtres ne s’appliquent pas à cette hiérarchie.") : ""}`)].filter(Boolean).join(" "), Boolean(referenceWarning),
+              : "")].filter(Boolean).join(" "), Boolean(referenceWarning),
       );
     } catch (e) {
       message("Chargement impossible : " + e.message, true);

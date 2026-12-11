@@ -1,0 +1,50 @@
+/* Shared spacing for navigation, filters and list commands. */
+#message:empty { display: none; }
+#filterPanel > .filters { padding: 6px 16px; gap: 6px; align-items: center; flex-wrap: nowrap; }
+#filterPanel .filters > .compact-quick-filter {
+  flex: 0 1 220px; flex-wrap: nowrap; min-width: 0; gap: 5px; height: 32px;
+  background: white; border: 1px solid #ccd5e2; border-radius: 6px; padding: 0 6px;
+}
+#filterPanel .filters > .compact-quick-filter > span { flex: 0 0 auto; font-size: 12px; }
+#filterPanel .filters > .compact-quick-filter .quick-picker { flex: 1 1 0; min-width: 0; width: auto; }
+#filterPanel .filters > .compact-quick-filter .quick-picker > input { padding: 5px 20px 5px 3px; border: 0; height: 30px; font-size: 13px; }
+#filterPanel .filters > .compact-quick-filter .quick-picker::after { top: 6px; right: 3px; }
+#filterPanel .filters > .search { font-size: 0; flex-wrap: nowrap; line-height: 0; min-width: 120px; flex: 1 1 160px; }
+#filterPanel .filters > .search input { height: 32px; line-height: normal; font-size: 13px; padding: 5px 8px; }
+#filterPanel .filters > details { margin: 0; overflow: visible; max-height: none; flex: 0 0 auto; }
+#filterPanel .filters > details > summary {
+  list-style: none; cursor: pointer; border: 1px solid #ccd5e2; border-radius: 6px;
+  padding: 6px 9px; height: 32px; background: white; font-size: 13px; white-space: nowrap;
+}
+#filterPanel .filters > details > summary::after { content: ' ▾'; font-size: 10px; }
+#filterPanel .filters > details > summary::-webkit-details-marker { display: none; }
+#filterPanel .filters > details[open] > summary { background: #edf1ff; border-color: #a7b3ed; }
+#resetFilters { width: 32px; height: 32px; padding: 0; font-size: 21px; flex: 0 0 auto; }
+.compact-filter-panel {
+  position: fixed; inset: auto; margin: 0; padding: 12px; border: 1px solid #b8c7db;
+  border-radius: 8px; background: white; color: #23334a;
+  box-shadow: 0 6px 22px #23334a26; overflow: auto; box-sizing: border-box;
+}
+.compact-filter-panel label { display: flex; align-items: center; gap: 7px; margin: 5px 0; }
+.compact-filter-panel .actions { margin: 4px 0; }
+.compact-filter-panel .advanced-controls { gap: 8px; flex-wrap: wrap; }
+.compact-filter-panel .quick-picker { min-width: 120px; max-width: 100%; }
+.compact-extra-filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.compact-extra-filters:empty { display: none; }
+#list > .list-toolbar {
+  position: sticky; top: -18px; z-index: 20; background: white;
+  margin: -18px -18px 12px; padding: 10px 18px; border-bottom: 1px solid #dbe1eb;
+  align-items: center; gap: 6px;
+}
+#list > .list-toolbar button { min-height: 32px; padding: 5px 8px; font-size: 13px; }
+body.phone-mode #filterPanel > .filters { flex-wrap: wrap; padding: 6px 9px; }
+body.phone-mode #filterPanel .filters > .compact-quick-filter { flex: 1 1 100%; height: auto; min-height: 34px; }
+body.phone-mode #filterPanel .filters > .compact-quick-filter .quick-picker > input { font-size: 16px; height: 34px; }
+body.phone-mode #list > .list-toolbar { top: -9px; margin: -9px -9px 8px; padding: 8px 9px; }
+body.phone-mode #list > .list-toolbar button { min-height: 38px; }
+
+#detail > .detail-navigation { margin: -18px -18px 12px; padding: 10px 18px; }
+#detail > .detail-navigation button { min-height: 32px; padding: 5px 8px; font-size: 13px; }
+body.phone-mode #detail > .detail-navigation { margin: -9px -9px 8px; padding: 8px 9px; }
+body.phone-mode #detail > .detail-navigation button { min-height: 38px; }
+.compact-extra-filters > .quick-filter { display: flex; align-items: center; gap: 6px; }

@@ -69,6 +69,8 @@ Dans le formulaire réunion, **Créer une instance…** est proposé en premier 
 
 Les nouvelles réunions copient les membres de l’instance dans leurs participants. Ajuster une séance ne modifie pas l’instance, et modifier une instance ne change pas les réunions déjà créées. Après une saisie manuelle, changer d’instance demande si les participants doivent être remplacés. Les instances archivées restent dans l’historique et peuvent être restaurées depuis la gestion. En création, le sélecteur montre les instances actives dont le compte Grist est membre ou responsable. **Tout afficher**, dans la liste, donne accès aux autres instances actives autorisées par Grist. Sans identification configurée, utilisez cette case ; l’identité utilise le même mécanisme que Me concernant, y compris Voir en tant que.
 
+La barre principale rassemble recherche et filtres sur une ligne. **Filtres** ouvre les critères par niveau et les critères déplacés sur les écrans plus étroits ; **Trier** affiche les critères en cours ; **Affichage** regroupe Archivés et Terminés / annulés. Ces panneaux flottants ne décalent pas les cartes. Le bouton × efface les filtres. Sur téléphone, ces commandes restent dans le panneau Filtres existant. Les commandes en tête de liste restent visibles pendant le défilement, comme celles de la fiche. Le message technique de chargement et le nombre de lignes ne sont plus affichés ; les avertissements et erreurs utiles restent visibles.
+
 ## Mapping et liens
 
 Chaque objet doit utiliser une table distincte. Seul Titre est requis pour créer une ligne ; les parents doivent être mappés pour construire l’arbre. Tous les champs des CSV proposés sont configurables.
