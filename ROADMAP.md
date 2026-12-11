@@ -71,7 +71,7 @@ Questions ouvertes : conversions entre projets différents ; choix détaillés d
 
 ## Instances : mapping des membres et participants des réunions
 
-Statut : développé le 11 décembre 2026. **Réunions → Gérer les instances** permet de configurer les colonnes, créer et modifier les instances, leurs membres, leur responsable et leur archivage. Les participants sont copiés à la création d’une séance et restent indépendants. Le sélecteur propose les instances actives dont le compte identifié est membre ou responsable, avec Tout afficher pour les autres instances actives accessibles. La création par le titre reste disponible en tête de liste.
+Statut : développé le 11 décembre 2026. **Mapping → Instances** regroupe la configuration des colonnes et utilise le bouton commun Enregistrer le mapping. Les réglages existants sont conservés. **Réunions → Gérer les instances** permet de créer et modifier les instances, leurs membres, leur responsable et leur archivage. Les participants sont copiés à la création d’une séance et restent indépendants. Le sélecteur propose les instances actives dont le compte identifié est membre ou responsable, avec Tout afficher pour les autres instances actives accessibles. La création par le titre reste disponible en tête de liste.
 
 - Prévoir un mapping dédié de la table Instances : Titre (Texte modifiable), Membres internes (Liste de références vers Collaborateurs) et Membres externes (Texte). Responsable (Référence vers Collaborateurs) et Archive (Booléen) restent facultatifs. La date appartient à chaque réunion.
 - Préremplir les participants internes et externes d’une nouvelle réunion à partir de l’instance choisie, en conservant la possibilité de les ajuster pour cette séance.

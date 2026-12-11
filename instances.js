@@ -2,7 +2,8 @@
 window.createInstanceManager = ctx => {
   const key = 'projectWorkspaceInstancesV1';
   const labels = { title:'Titre', internal:'Membres internes', external:'Membres externes', owner:'Responsable', archive:'Archive' };
-  let settings = {}, records = [], table = '';
+  let settings = {}, records = [], table = '', mappingDraft = null;
+  const aliases={internal:['Membres_internes','Participants_internes','MembresInternes'],external:['Membres_externes','Participants_externes','MembresExternes'],owner:['Responsable'],archive:['Archive']};
   const ids = v => (Array.isArray(v) ? v.filter(x => x !== 'L') : [v]).map(Number).filter(x => x > 0);
   const element = (tag, text) => { const e=document.createElement(tag); if(text) e.textContent=text; return e; };
   async function read() {
@@ -13,23 +14,67 @@ window.createInstanceManager = ctx => {
     const stored=await grist.getOption(key);
     settings=stored?.table===table ? stored.fields || {} : {};
     const cols=ctx.columns(table);
-    if (!settings.title) settings.title=ctx.nameColumn()?.colId || '';
-    const aliases={internal:['Membres_internes','Participants_internes','MembresInternes'],external:['Membres_externes','Participants_externes','MembresExternes'],owner:['Responsable'],archive:['Archive']};
-    for (const [field,names] of Object.entries(aliases)) if (!settings[field]) {
+    if (!Object.hasOwn(settings,'title')) settings.title=ctx.nameColumn()?.colId || '';
+    for (const [field,names] of Object.entries(aliases)) if (!Object.hasOwn(settings,field)) {
       const match=cols.find(c=>names.some(n=>ctx.normalize(n)===ctx.normalize(c.colId)) && valid(field,c));
       if(match) settings[field]=match.colId;
     }
     records=ctx.rows(await grist.docApi.fetchTable(table));
   }
-  function valid(field,c) {
-    return c && !c.isFormula && (field==='internal' ? c.type==='RefList:'+ctx.teamTable()
-      : field==='owner' ? c.type==='Ref:'+ctx.teamTable() : field==='archive' ? c.type==='Bool' : c.type==='Text');
+  function valid(field,c,team=ctx.teamTable()) {
+    return c && !c.isFormula && (field==='internal' ? c.type==='RefList:'+team
+      : field==='owner' ? c.type==='Ref:'+team : field==='archive' ? c.type==='Bool' : c.type==='Text');
   }
-  function check() {
-    for(const [field,id] of Object.entries(settings)) if(id && !valid(field,ctx.columns(table).find(c=>c.colId===id))) throw Error('Vérifiez le mapping Instances : '+labels[field]);
-    if(!settings.title) throw Error('Mappez le titre de l’instance.');
-    const mapped=Object.values(settings).filter(Boolean);
+  function check(fields=settings,target=table,team=ctx.teamTable()) {
+    for(const [field,id] of Object.entries(fields)) if(id && !valid(field,ctx.columns(target).find(c=>c.colId===id),team)) throw Error('Vérifiez le mapping Instances : '+labels[field]);
+    if(!fields.title) throw Error('Mappez le titre de l’instance dans le mapping général.');
+    const mapped=Object.values(fields).filter(Boolean);
     if(new Set(mapped).size!==mapped.length) throw Error('Chaque champ Instance doit utiliser une colonne distincte.');
+  }
+  function renderMapping(container, reference, team) {
+    const block=element('fieldset');block.dataset.instanceMapping='';block.append(element('legend','Instances'));
+    container.append(block);
+    const target=/^Ref(List)?:/.test(reference?.type || '') ? reference.type.split(':')[1] : '';
+    if(!target) {block.append(element('p','Mappez Réunions → Instance vers une table dédiée pour configurer ses colonnes ici.'));return;}
+    block.append(element('p','Table : '+target+' — définie par la référence Réunions → Instance.'));
+    if(!mappingDraft || mappingDraft.table!==target) {
+      const fields=target===table?structuredClone(settings):{};
+      const cols=ctx.columns(target);
+      if(!Object.hasOwn(fields,'title')) {
+        const title=cols.find(c=>c.id===Number(reference.visibleCol) && valid('title',c,team)) ||
+          cols.find(c=>['titre','nom','libelle','instance'].includes(ctx.normalize(c.colId)) && valid('title',c,team));
+        fields.title=title?.colId || '';
+      }
+      for(const [field,names] of Object.entries(aliases)) if(!Object.hasOwn(fields,field)) {
+        fields[field]=cols.find(c=>names.some(n=>ctx.normalize(n)===ctx.normalize(c.colId)) && valid(field,c,team))?.colId || '';
+      }
+      mappingDraft={table:target,fields};
+    }
+    for(const [field,labelText] of Object.entries(labels)) {
+      const label=element('label',labelText+(field==='title'?' *':'')), select=element('select');
+      select.dataset.instanceField=field;select.setAttribute('aria-label','Instances · '+labelText);
+      select.add(new Option('— Non mappé —',''));
+      ctx.columns(target).filter(c=>valid(field,c,team)).forEach(c=>select.add(new Option(c.label||c.colId,c.colId)));
+      const chosen=mappingDraft.fields[field]||'';
+      if(chosen && !Array.from(select.options).some(o=>o.value===chosen))select.add(new Option(chosen+' (colonne incompatible ou absente)',chosen));
+      select.value=chosen;select.onchange=()=>{mappingDraft.fields[field]=select.value;};
+      label.append(select);block.append(label);
+    }
+    block.append(element('small','Enregistrez avec le bouton commun Enregistrer le mapping. Les membres et l’archivage se gèrent depuis Réunions.'));
+  }
+  function mappingConfig(reference,team,usedTables) {
+    const target=/^Ref(List)?:/.test(reference?.type || '') ? reference.type.split(':')[1] : '';
+    if(!target)return null;
+    if(usedTables.includes(target))throw Error('Instances : utilisez une table distincte des autres objets.');
+    if(!mappingDraft || mappingDraft.table!==target)throw Error('Instances : vérifiez la configuration dans le mapping général.');
+    // An entirely unmapped optional section must not block an existing document.
+    if(!Object.values(mappingDraft.fields).some(Boolean))return {table:target,fields:{...mappingDraft.fields}};
+    check(mappingDraft.fields,target,team);
+    return structuredClone(mappingDraft);
+  }
+  async function saveMapping(config) {
+    if(config)await ctx.setOption(key,config);
+    mappingDraft=null;
   }
   const archived = id => !!settings.archive && !!records.find(r=>r.id===Number(id))?.[settings.archive];
   async function open() {
@@ -37,18 +82,14 @@ window.createInstanceManager = ctx => {
     const dialog=element('dialog');dialog.className='instances-dialog';dialog.setAttribute('aria-label','Gérer les instances');
     const heading=element('h2','Gérer les instances'), close=element('button','Fermer');close.type='button';close.onclick=()=>dialog.close();
     const status=element('p');status.setAttribute('role','status');
-    dialog.append(heading,close,status); document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+    const configure=element('button','Configurer le mapping');configure.type='button';
+    configure.onclick=()=>{dialog.close();ctx.openMapping();};
+    dialog.append(heading,close,status,configure); document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
     if(!ctx.writable()) status.textContent='Lecture seule : activez le mode Édition avant d’ouvrir cette vue pour enregistrer des modifications.';
     try {
       await ctx.refreshMetadata(); await read();
-      const mapping=element('details'), summary=element('summary','Configuration des colonnes');mapping.append(summary);
-      const controls={};
-      for(const field of Object.keys(labels)) {
-        const label=element('label',labels[field]), select=element('select');select.append(new Option('— Non mappé —',''));
-        ctx.columns(table).filter(c=>valid(field,c)).forEach(c=>select.add(new Option(c.label||c.colId,c.colId)));
-        select.value=settings[field]||'';controls[field]=select;label.append(select);mapping.append(label);
-      }
-      const mapSave=element('button','Enregistrer la configuration');mapSave.type='button';mapping.append(mapSave);dialog.append(mapping);
+      const mappingHint=element('p','Les colonnes des instances se configurent dans Mapping → Instances.');
+      dialog.append(mappingHint);
       const explanation=element('p','Les membres sont copiés dans les nouvelles séances. Les modifications d’une instance ne changent pas les réunions existantes.');dialog.append(explanation);
       const listLabel=element('label','Instance'), list=element('select');list.setAttribute('aria-label','Instance');listLabel.append(list);dialog.append(listLabel);
       const fields=element('div'), inputs={};let snapshot=null, observers=[];
@@ -74,17 +115,9 @@ window.createInstanceManager = ctx => {
         }
       }
       const save=element('button','Enregistrer l’instance');save.type='button';dialog.append(fields,save);
-      mapSave.onclick=async()=>{
-        if(!ctx.writable())return;
-        mapSave.disabled=true;
-        try { const next=Object.fromEntries(Object.entries(controls).map(([f,c])=>[f,c.value]));const before=settings;settings=next;
-          try {check();await ctx.setOption(key,{table,fields:settings});}catch(e){settings=before;throw e;}
-          drawList();drawFields();status.textContent='Configuration enregistrée.';
-        }catch(e){status.textContent=e.message;}finally{mapSave.disabled=false;}
-      };
       list.onchange=drawFields;
-      drawList();drawFields();mapping.open=!settings.internal || !settings.external;
-      save.disabled=!ctx.writable();mapSave.disabled=!ctx.writable();
+      drawList();drawFields();
+      save.disabled=!ctx.writable();
       save.onclick=async()=>{
         if(!ctx.writable())return;save.disabled=true;status.textContent='Enregistrement…';
         try {
@@ -159,5 +192,5 @@ window.createInstanceManager = ctx => {
       ...(settings.external ? {ParticipantsExternes:[...new Set(selected.map(r=>r[settings.external]).filter(Boolean))].join('\n')} : {}),
     };
   }
-  return {attach,archived,defaultsFor, refresh:async()=>{if(/^Ref(List)?:/.test(ctx.reference()?.type || '')) await read();}};
+  return {attach,archived,defaultsFor,renderMapping,mappingConfig,saveMapping,resetMapping:()=>{mappingDraft=null;}, refresh:async()=>{if(/^Ref(List)?:/.test(ctx.reference()?.type || '')) await read();}};
 };

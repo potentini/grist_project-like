@@ -265,7 +265,7 @@ progress {
   outline: 2px solid #365f9c;
   outline-offset: -2px;
 }
-#mapping select[data-map]:not([data-field="table"]):has(> option[value=""]:checked) {
+:is(#mapping select[data-map]:not([data-field="table"]), #mapping select[data-instance-field]):has(> option[value=""]:checked) {
   background-color: #fff0f0 !important;
   border-color: #cc9191;
 }
@@ -1514,3 +1514,9 @@ body.phone-mode.personal-view :is(#phoneFilters, #resetFilters, #filterPanel) { 
   margin: 0;
 }
 .reference-options input[type=checkbox] { width: auto !important; min-width: 0; flex: 0 0 auto; }
+
+/* Explicit access from instance management also works on phones. */
+body.phone-mode #mapping[data-phone-access]:not([hidden]) {
+  display: flex !important;
+  margin: 4px 8px;
+}

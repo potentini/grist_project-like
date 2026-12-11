@@ -4214,6 +4214,13 @@
         })
         .join("") +
       teamMapping + "</div>";
+    const closeMapping=document.createElement("button");
+    closeMapping.type="button";closeMapping.className="phone-only";closeMapping.textContent="Fermer le mapping";
+    closeMapping.onclick=()=>{$("mapping").hidden=true;};
+    $("mappingContent").prepend(closeMapping);
+    instanceManager.renderMapping($("mappingContent").querySelector(".grid"),
+      meta.find(c=>c.table===draft.notes?.table && c.colId===draft.notes?.fields?.Instance), draft.team?.table);
+
   }
   function linkValue(target, r, sourceKind, field) {
     const type = col(sourceKind, field)?.type || "";
@@ -6101,6 +6108,7 @@
     try {
       if (!demo) await refreshMetadata();
       draft = structuredClone(mapping);
+      instanceManager.resetMapping();
       mappingUI();
       $("mapping").hidden = false;
     } catch (err) {
@@ -6241,6 +6249,11 @@
     } else {
       draft[k].fields[f] = e.target.value;
       if(draft[k].columnRefs)delete draft[k].columnRefs[f];
+      if(k === "notes" && f === "Instance") {
+        $("mappingContent").querySelector("[data-instance-mapping]")?.remove();
+        instanceManager.renderMapping($("mappingContent").querySelector(".grid"),
+          meta.find(c=>c.table===draft.notes?.table && c.colId===draft.notes?.fields?.Instance), draft.team?.table);
+      }
     }
   };
   async function saveTrackingMapping(saved) {
@@ -6718,6 +6731,10 @@
                 `La colonne ${column} est déjà mappée dans ${schemas[kind].label}. Renommez le champ existant ou choisissez une autre colonne.`,
               );
           }
+        const instanceConfig=instanceManager.mappingConfig(
+          meta.find(c=>c.table===saved.notes?.table && c.colId===saved.notes?.fields?.Instance),
+          saved.team?.table, Object.values(saved).map(c=>c.table).filter(Boolean));
+        await instanceManager.saveMapping(instanceConfig);
         await saveTrackingMapping(saved);
         rememberInstallation(null);
       } catch (err) {
@@ -6733,6 +6750,11 @@
     teamTable:()=>cfg("team").table, people:()=>tableRows(cfg("team").table).map(p=>({id:p.id,label:teamChoice(p)})),
     identity:()=>personalIdentity.id, refreshIdentity:refreshPersonalIdentity, writable:()=>editionEnabled&&!demo, editing:()=>!!editing||moving,
     refreshMetadata, rows, normalize:norm, message, searchableSelect, setOption:setWidgetOption,
+    openMapping:async()=>{
+      $("mapping").dataset.phoneAccess="true";
+      if($("mapping").hidden)await $("mappingButton").onclick();
+      $("mappingContent").querySelector("[data-instance-mapping]")?.scrollIntoView({block:"nearest"});
+    },
     updateReferences:(table,records)=>refRows.set(table,records),
   });
   window.createMeetingFollowup?.({
