@@ -20,9 +20,10 @@ const assert=require('node:assert/strict');const{chromium}=require('playwright')
  await popup.screenshot({path:'/tmp/note-window.png'});
  await p.locator('#cancel').click();
  await p.evaluate(()=>grist.setOption('directMapping',{levels:Object.fromEntries(['Projets','Chantiers','Taches'].map((tableId,i)=>[i+1,{tableId,nameCol:'Titre',parentCol:i===1?'Projet':i===2?'Chantier':'',startCol:'DateDebut',endCol:'DateFin'}]))}));
+ await p.evaluate(()=>{grist.selectedTable.getTableId=async()=> 'Projets';grist.fetchSelectedTable=async()=>[testDb.data.projects[0]];});
  await p.locator('a[href="timeline.html"]').click();
  await p.locator('#embeddedPlanning').waitFor();
- const planning=p.frameLocator('#embeddedPlanning');await planning.locator('[data-planning-projects]').waitFor();await planning.locator('#tableView tr.level-1').first().waitFor();
+ const planning=p.frameLocator('#embeddedPlanning');await planning.locator('[data-planning-projects]').waitFor();await planning.locator('#tableView tr.level-1').first().waitFor();assert.equal(await planning.locator('#tableView tr.level-1').count(),1);
  await text.fill((await text.inputValue())+'\nDepuis la timeline');await popup.locator('#save').click();await popup.locator('#detachedConnection').getByText('Enregistré dans Grist.',{exact:true}).waitFor();
  assert.match(await p.evaluate(()=>testDb.data.notes[0].Contenu),/Depuis la timeline/);
  await planning.locator('a[href="index.html#view=notes"]').click();await p.locator('#embeddedPlanning').waitFor({state:'detached'});

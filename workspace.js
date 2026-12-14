@@ -5718,6 +5718,7 @@
           }
         }
         await load();
+        if(embeddedPlanningRecords)await embeddedPlanningRecords();
       });
       await refreshNativeScope();
 
@@ -5891,12 +5892,23 @@
   };
   let popupProjectId = null,
     popupScroll = null;
+  let embeddedPlanningRecords=null;
   window.workspaceTimelineBridge = () => {
     const options=Promise.all(["directMapping","uiState"].map(key=>grist.getOption(key))).then(([directMapping,uiState])=>({
       directMapping,uiState,[optionKey]:structuredClone(mapping),[HierarchySort.key]:hierarchySort,
     }));
-    return {ready(){},onOptions:cb=>{options.then(cb);},onRecords:cb=>{options.then(()=>cb([]));},
-      selectedTable:{getTableId:async()=>null},
+    const frame=$("embeddedPlanning");
+    const sendRecords=async cb=>{
+      const fetcher=selectedViewFetcher();
+      let records=[],fetched=false;
+      if(fetcher)try{records=rows(await fetcher({format:"columns",keepEncoded:true,expandRefs:false}));fetched=true;}catch{/* Keep the last Grist scope if its refresh is temporarily unavailable. */}
+      if(!fetched && nativeTable && nativeIds!==null)records=tableRows(nativeTable).filter(row=>nativeIds.has(Number(row.id)));
+      if($("embeddedPlanning")===frame)await cb(records);
+    };
+    return {ready(){},onOptions:cb=>{options.then(cb);},onRecords:cb=>{
+        embeddedPlanningRecords=()=>sendRecords(cb);options.then(()=>sendRecords(cb));
+      },
+      selectedTable:{getTableId:()=>grist.selectedTable.getTableId()},
       setOption:async(key,value)=>{await setWidgetOption(key,value);},
       docApi:{fetchTable:table=>grist.docApi.fetchTable(table),applyUserActions:async actions=>{
         const result=await grist.docApi.applyUserActions(actions);if(!editing)await load();return result;
@@ -5904,7 +5916,7 @@
     };
   };
   window.returnWorkspaceFromPlanning = hash => {
-    $("embeddedPlanning")?.remove();document.body.classList.remove("embedded-planning");
+    embeddedPlanningRecords=null;$("embeddedPlanning")?.remove();document.body.classList.remove("embedded-planning");
     const requested=new URLSearchParams(hash.replace(/^#/,"")).get("view") || "projects";
     if(requested==="personal")$("personalViewButton").click();
     else document.querySelector('nav [data-view="'+(["projects","notes","actions"].includes(requested)?requested:"projects")+'"]').click();
