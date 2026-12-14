@@ -4428,6 +4428,7 @@
     ]));
     const composer = MeetingMentions.create({ kind: k, form, content, enabled: true, schema: meetingMentionSchema(k), candidates, blocks,
       linkedActions: k === "notes" && r ? linkedNoteContent(val(k, r, "Contenu"), true) : "",
+      detach: k === "notes" ? detachMeetingEditor : null,
       forwardSchema, meetings, today: localToday, todo, searchableSelect, pointEnabled: k !== "notes" || canCreate,
       future: forwardSchema ? futureMeetingOptions(meetings, forwardMeetings) : null,
       linkHint: k === "actions" ? actionMentionMappingHint : undefined,
@@ -4580,6 +4581,9 @@
     });
   }
   function openEditor(k, r = null, forwardedPoint = null, { reparent = false } = {}) {
+    if(!window.NoteWindows?.child && k === "notes" && r && NoteWindows.focus("notes:"+r.id)) {
+      message("Cette réunion est déjà ouverte dans sa fenêtre de prise de notes.");return;
+    }
     if (r && archived(k, r)) {
       message("Restaurez cet élément avant de le modifier.");
       return;
@@ -4817,7 +4821,7 @@
     }
     syncHierarchy("", !r);
     searchableEditorFields(k);
-    if (k === "notes") { addInstanceCreator(); instanceManager.attach($("editForm"), !r); }
+    if (k === "notes" && !window.NoteWindows?.child) { addInstanceCreator(); instanceManager.attach($("editForm"), !r); }
     const origin = $("editForm").elements.namedItem("PointOrigine");
     if (k === "actions" && origin?.value)
       origin.dispatchEvent(new Event("change", { bubbles: true }));
@@ -4833,6 +4837,99 @@
     noteDrafts.start({ scope: noteDraftScope, table: cfg(k).tableRef || cfg(k).table,
       row: r?.id, context: k === "points" ? $("editForm").elements.namedItem("NoteOrigine")?.value || "" : "",
       fields: draftFields, extension: meetingComposer?.draft });
+  }
+  let detachedDirty=false, detachedBaseline="", detachedStarted=false;
+  function captureNoteEditor() {
+    const controls=Array.from($("editForm").elements).filter(el=>el.name).map(el=>({
+      name:el.name,value:el.type==="checkbox"?el.checked:el.multiple?Array.from(el.selectedOptions).map(o=>o.value):el.value,
+      initial:el.dataset.initialValue,
+    }));
+    const extension=meetingComposer?.draft.capture() || null;
+    return {record:structuredClone(editing?.r || null),controls,extension,scope:noteDraftScope,
+      forwardedPointId:editing?.forwardedPointId || null, draftKeys:noteDrafts.transferKeys(),
+      dirty:controls.some(c=>c.name!=="Contenu" && c.initial!==JSON.stringify(c.value)) || noteDrafts.textChanged() || !!extension};
+  }
+  function noteFingerprint() {const state=captureNoteEditor();return JSON.stringify([state.controls.map(c=>[c.name,c.value]),state.extension]);}
+  function detachMeetingEditor() {
+    if(busy || editing?.k!=="notes")return;
+    if(noteDrafts.flush()!==true)throw Error("Le stockage du brouillon local est indisponible. Copiez vos notes avant d’ouvrir une autre fenêtre.");
+    const source=editing, signature=mappingSignature(mapping), payload=captureNoteEditor();
+    payload.options={[optionKey]:structuredClone(mapping),[HierarchySort.key]:hierarchySort};
+    const unavailable=()=>{
+      busy=false;meetingComposer?.lock(false);noteDrafts.lock(false);
+      $("editError").textContent="La fenêtre n’a pas confirmé la reprise des notes. Le formulaire d’origine et son brouillon sont conservés.";
+    };
+    const opened=NoteWindows.open(payload,{
+      release(){if(editing!==source)throw Error("Le formulaire d’origine a changé. Rouvrez la fenêtre.");
+        busy=false;meetingComposer?.lock(false);noteDrafts.lock(false);noteDrafts.saved();endEdit();},
+      failed:unavailable,ping:()=>true,changed:async()=>{if(!editing)await load();},
+      getDocName:()=>grist.docApi.getDocName(),fetchTable:table=>grist.docApi.fetchTable(table),
+      getOption:key=>[optionKey,HierarchySort.key,"projectWorkspaceInstancesV1"].includes(key)?grist.getOption(key):undefined,
+      async applyUserActions(actions,ready){
+        if(!ready)throw Error("Attendez la reprise complète de la prise de notes.");
+        if(mappingSignature(mapping)!==signature)throw Error("Le mapping a changé dans le widget. Le brouillon est conservé : copiez vos notes puis rouvrez la réunion.");
+        const allowed=[cfg("notes").table,cfg("points").table,cfg("actions").table].filter(Boolean);
+        if(!Array.isArray(actions)||!actions.length||actions.some(a=>!Array.isArray(a)||!["AddRecord","UpdateRecord"].includes(a[0])||!allowed.includes(a[1])))
+          throw Error("Cette fenêtre est réservée à l’enregistrement des notes, points et actions.");
+        const result=await grist.docApi.applyUserActions(actions);if(!editing)load();return result;
+      },
+    });
+    if(opened){busy=true;noteDrafts.lock(true);meetingComposer?.lock(true);}
+  }
+  function mountDetachedNote() {
+    const form=$("editForm"), content=form.elements.namedItem("Contenu");
+    if(!content || !meetingComposer)throw Error("Mappez le contenu de la réunion en Texte modifiable pour utiliser cette fenêtre.");
+    $("editor").close();$("detail").append(form);$("detail").hidden=false;editing.inline=true;
+    let area=form.querySelector(".standalone-note-body");if(!area){area=document.createElement("section");area.className="standalone-note-body";form.append(area);}
+    area.append(content.closest(".note-editor-shell"), form.querySelector(".meeting-mentions"));
+    let connection=$("detachedConnection");if(!connection){connection=document.createElement("p");connection.id="detachedConnection";connection.setAttribute("role","status");$("noteDraftPanel").before(connection);}
+    const nameField=form.elements.namedItem("Titre") || form.elements.namedItem("Nom");
+    const label=nameField?.value || (editing.r ? title("notes",editing.r) : "Nouvelle réunion");
+    if(!editing.r && nameField) {
+      let nameLabel=form.querySelector(".standalone-meeting-title");
+      if(!nameLabel){nameLabel=document.createElement("label");nameLabel.className="standalone-meeting-title";nameLabel.textContent="Titre de la réunion";connection.after(nameLabel);}
+      nameLabel.append(nameField);
+      nameField.addEventListener("input",()=>{$("editorTitle").textContent=nameField.value||"Nouvelle réunion";document.title="Notes — "+(nameField.value||"Nouvelle réunion");});
+    }
+    $("editorTitle").textContent=label;document.title="Notes — "+label;$("cancel").textContent="Fermer";
+    if(!$("noteFullscreen")){
+      const full=document.createElement("button");full.id="noteFullscreen";full.type="button";full.textContent="Plein écran";
+      full.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{connection.textContent="Le plein écran n’est pas disponible dans ce navigateur.";}};
+      $("cancel").before(full);
+    }
+    const draftStatus=$("noteDraftPanel").querySelector("[role=status]");
+    if(draftStatus)draftStatus.textContent=draftStatus.textContent.replace("Annuler conserve", "Fermer conserve");
+    connection.textContent="Relié au widget Grist d’origine · brouillon local actif.";
+    content.focus();
+  }
+  async function startDetachedNote() {
+    const state=await NoteWindows.session();editionEnabled=true;setTrackingView("notes");
+    selection=state.record?{k:"notes",id:state.record.id}:null;
+    openEditor("notes",state.record,state.forwardedPointId ? (data.points||[]).find(p=>p.id===state.forwardedPointId) : null);
+    if(!editing)throw Error("La réunion ne peut pas être ouverte en modification.");
+    for(const field of state.controls||[]) {
+      const el=$("editForm").elements.namedItem(field.name);if(!el)continue;
+      if(el.type==="checkbox")el.checked=field.value;
+      else if(el.multiple)Array.from(el.options).forEach(o=>o.selected=field.value.includes(o.value));
+      else el.value=field.value;
+      if(field.initial!==undefined)el.dataset.initialValue=field.initial;
+    }
+    if(state.extension)meetingComposer.draft.restore(state.extension);
+    mountDetachedNote();
+    $("editForm").elements.namedItem("Contenu").dispatchEvent(new Event("input",{bubbles:true}));
+    if(noteDrafts.flush()!==true)throw Error("Le brouillon local ne peut pas être sécurisé. Le formulaire d’origine reste ouvert.");
+    detachedDirty=state.dirty;detachedBaseline=noteFingerprint();
+    NoteWindows.setCheckpoint(()=>({...captureNoteEditor(),dirty:detachedDirty||noteFingerprint()!==detachedBaseline}));
+    await NoteWindows.ready();noteDrafts.hideRecovery(state.draftKeys || []);detachedStarted=true;
+    window.addEventListener("beforeunload",event=>{
+      noteDrafts.flush();
+      if(busy || detachedDirty || noteFingerprint()!==detachedBaseline){event.preventDefault();event.returnValue="";}
+    });
+    setInterval(async()=>{
+      if(!detachedStarted)return;
+      try{await NoteWindows.connected();$("detachedConnection").classList.remove("error");}
+      catch{$("detachedConnection").textContent="Connexion au widget d’origine perdue. La saisie et le brouillon local restent disponibles. Rouvrez le widget pour enregistrer dans Grist.";$("detachedConnection").classList.add("error");}
+    },5000);
   }
   const editorSearchObservers = [];
   document.addEventListener("pointerdown", (event) => {
@@ -4989,6 +5086,7 @@
     $("editor").append($("editForm"));
     $("editor").close();
     $("fields").replaceChildren();
+    if(window.NoteWindows?.child)$("editForm").querySelectorAll(".standalone-note-body,.standalone-meeting-title").forEach(el=>el.remove());
     $("editError").textContent = "";
     if (inline) renderDetail();
   }
@@ -5213,6 +5311,7 @@
     e.preventDefault();
     if (busy || !editionEnabled || moving) return;
     busy = true;
+    if(window.NoteWindows?.child)$("detachedConnection").textContent="Enregistrement…";
     noteDrafts.lock(true);
     meetingComposer?.lock(true);
     $("save").disabled = true;
@@ -5380,7 +5479,7 @@
         }
       }
       if (!await validateParentChange(k, r, fields)) return;
-      const composed = !!meetingComposer && (meetingComposer.needsTransaction() || meetingComposer.pending || editing.forwardedPointId && noteDraftScope);
+      const composed = !!meetingComposer && (window.NoteWindows?.child || meetingComposer.needsTransaction() || meetingComposer.pending || editing.forwardedPointId && noteDraftScope);
       if (!composed && MeetingPointPlan.needsHierarchyCompletion(k, r, fields, col)) {
         const freshHierarchy = Object.fromEntries(await Promise.all(["projects", "streams", "tasks"].map(async kind => [
           kind, cfg(kind).table ? rows(await grist.docApi.fetchTable(mappedTableId(kind))) : [],
@@ -5425,6 +5524,7 @@
         [r ? "UpdateRecord" : "AddRecord", targetTable, r?.id ?? null, fields],
         ...dependentLinkUpdates(k, r, fields),
       ]);
+      const detachedRecordId=window.NoteWindows?.child ? r?.id : null;
       noteDrafts.saved();
       const createdId=!r?(result?.retValues?.[0] ?? (Array.isArray(result)?result[0]:null)):null;
       await refreshNativeScope();
@@ -5432,8 +5532,16 @@
       endEdit();
       await load();
       if(Number.isInteger(createdId)&&createdId>0)revealCreatedRecord(k,createdId);
+      if(window.NoteWindows?.child) {
+        const record=(data.notes||[]).find(row=>row.id===(createdId||detachedRecordId));
+        if(!record)throw Error("La réunion enregistrée n’est plus accessible. Le brouillon local est conservé.");
+        selection={k:"notes",id:record.id};openEditor("notes",record);mountDetachedNote();
+        detachedDirty=false;detachedBaseline=noteFingerprint();await NoteWindows.checkpoint();
+        $("detachedConnection").textContent="Enregistré dans Grist.";
+      }
     } catch (err) {
       $("editError").textContent = `Enregistrement impossible dans « ${targetTable || "destination non définie"} » : ` + err.message;
+      if(window.NoteWindows?.child && $("detachedConnection"))$("detachedConnection").textContent="Enregistrement non confirmé. Le brouillon local est conservé.";
     } finally {
       meetingComposer?.lock(false);
       noteDrafts.lock(false);
@@ -5541,6 +5649,7 @@
         const host = document.referrer ? new URL(document.referrer).origin : "";
         noteDraftScope = typeof docId === "string" && docId ? JSON.stringify([host, docId]) : null;
       } catch { noteDraftScope = null; }
+      if(window.NoteWindows?.child) noteDraftScope=(await NoteWindows.session()).scope;
       readWorkspaceLocation();
       const requestedView = new URLSearchParams(location.hash.slice(1)).get("view");
       if (requestedView === "personal") {
@@ -5613,6 +5722,7 @@
       await refreshNativeScope();
 
       await load();
+      if(window.NoteWindows?.child)await startDetachedNote();
       if (
         Object.keys(schemas)
           .filter((k) => k !== "points")
@@ -5781,6 +5891,24 @@
   };
   let popupProjectId = null,
     popupScroll = null;
+  window.workspaceTimelineBridge = () => {
+    const options=Promise.all(["directMapping","uiState"].map(key=>grist.getOption(key))).then(([directMapping,uiState])=>({
+      directMapping,uiState,[optionKey]:structuredClone(mapping),[HierarchySort.key]:hierarchySort,
+    }));
+    return {ready(){},onOptions:cb=>{options.then(cb);},onRecords:cb=>{options.then(()=>cb([]));},
+      selectedTable:{getTableId:async()=>null},
+      setOption:async(key,value)=>{await setWidgetOption(key,value);},
+      docApi:{fetchTable:table=>grist.docApi.fetchTable(table),applyUserActions:async actions=>{
+        const result=await grist.docApi.applyUserActions(actions);if(!editing)await load();return result;
+      }},
+    };
+  };
+  window.returnWorkspaceFromPlanning = hash => {
+    $("embeddedPlanning")?.remove();document.body.classList.remove("embedded-planning");
+    const requested=new URLSearchParams(hash.replace(/^#/,"")).get("view") || "projects";
+    if(requested==="personal")$("personalViewButton").click();
+    else document.querySelector('nav [data-view="'+(["projects","notes","actions"].includes(requested)?requested:"projects")+'"]').click();
+  };
   window.projectTimelineBridge = () => {
     const kinds = ["projects", "streams", "tasks", "actions"];
     const included = (kind, row) => linkedProjects(kind, row).some(project => project.id === popupProjectId);
@@ -5980,6 +6108,13 @@
         true,
       );
     }
+    if(!e.defaultPrevented && NoteWindows.active()) {
+      e.preventDefault();
+      let frame=$("embeddedPlanning");
+      if(!frame){frame=document.createElement("iframe");frame.id="embeddedPlanning";frame.title="Table et timeline";frame.allowFullscreen=true;
+        frame.src="timeline.html?workspaceEmbed=1";document.body.append(frame);}
+      document.body.classList.add("embedded-planning");
+    }
   };
   document.querySelector("main").onclick = (e) => {
     const forward = e.target.closest("[data-forward-point]");
@@ -6120,7 +6255,7 @@
     await refreshNativeScope();
     await load();
   };
-  $("cancel").onclick = endEdit;
+  $("cancel").onclick = () => {if(window.NoteWindows?.child){noteDrafts.flush();window.close();}else endEdit();};
   $("editor").addEventListener("cancel", (event) => {
     event.preventDefault();
     endEdit();

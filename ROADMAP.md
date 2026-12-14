@@ -24,6 +24,10 @@ Objectif : écrire les notes de réunion avec un minimum d’interruptions, tout
 - Reconnaître le paragraphe comme un point abordé, lié à la réunion et aux éléments sélectionnés. Garder le texte lisible dans Grist sans imposer de mise en forme spéciale.
 - Prévoir navigation au clavier et utilisation sur téléphone, sans dépendance au survol.
 
+### Fenêtre autonome de prise de notes
+
+Statut : développée le 14 décembre 2026. Depuis le zoom de saisie d’une réunion, **Fenêtre autonome** transfère le formulaire et les mentions préparées dans une fenêtre séparée. Le widget principal reste disponible pour consulter et modifier d’autres éléments, y compris Table/Timeline. Les enregistrements restent explicites et la fenêtre reste ouverte après sauvegarde. Un brouillon local est conservé ; la fermeture ou le rechargement du widget d’origine coupe sa connexion Grist, sans supprimer les textes récupérables. Aucun nouveau mapping n’est nécessaire.
+
 ### Création rapide d’une action depuis le paragraphe
 
 - Un raccourci clavier déclenche la création d’une action depuis le paragraphe ; ajouter une commande équivalente sur téléphone.

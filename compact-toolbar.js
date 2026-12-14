@@ -46,7 +46,7 @@
   const quickIds=['projectFilter','ownerFilter','statusFilter'];
   function layout() {
     const phone=document.body.classList.contains('phone-mode'), width=document.documentElement.clientWidth;
-    if(document.body.classList.contains('personal-view') || phone && !document.body.classList.contains('phone-filters-open')) menus.forEach(menu=>menu.open=false);
+    if(document.body.classList.contains('personal-view') || document.body.classList.contains('embedded-planning') || phone && !document.body.classList.contains('phone-filters-open')) menus.forEach(menu=>menu.open=false);
     // Grist may replace the initial labels after its asynchronous startup.
     // Always move the current wrappers, never detached startup elements.
     quickIds.forEach((id,i)=>{

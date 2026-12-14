@@ -71,6 +71,16 @@ Les nouvelles réunions copient les membres de l’instance dans leurs participa
 
 La barre principale rassemble recherche et filtres sur une ligne. **Filtres** ouvre les critères par niveau et les critères déplacés sur les écrans plus étroits ; **Trier** affiche les critères en cours ; **Affichage** regroupe Archivés et Terminés / annulés. Ces panneaux flottants ne décalent pas les cartes. Le bouton × efface les filtres. Sur téléphone, ces commandes restent dans le panneau Filtres existant. Les commandes en tête de liste restent visibles pendant le défilement, comme celles de la fiche. Le message technique de chargement et le nombre de lignes ne sont plus affichés ; les avertissements et erreurs utiles restent visibles.
 
+## Prise de notes dans une fenêtre autonome
+
+Dans le formulaire de création ou modification d’une réunion, cliquez sur l’icône d’agrandissement du champ de notes, puis sur **Fenêtre autonome**. Le navigateur ouvre une fenêtre séparée (ou un onglet selon ses réglages), avec une grande zone de saisie et les commandes **Enregistrer**, **Plein écran** et **Fermer**. Autorisez les fenêtres surgissantes pour le widget si le navigateur les bloque ; dans ce cas, le formulaire d’origine et sa saisie restent intacts.
+
+La saisie et les brouillons `@`, `#`, `!todo` déjà préparés sont transférés. Le formulaire d’origine se libère après confirmation du brouillon local dans la nouvelle fenêtre. Vous pouvez alors naviguer et modifier d’autres éléments dans le widget, y compris dans Table/Timeline, tout en prenant vos notes. Rouvrir la même réunion en modification ramène à sa fenêtre existante pour éviter deux éditeurs concurrents.
+
+**Enregistrer** écrit dans Grist et laisse la fenêtre ouverte pour poursuivre la séance. La création d’une nouvelle réunion reste dans le brouillon jusqu’au premier enregistrement ; son titre peut aussi être saisi dans la fenêtre autonome. Le transfert seul n’écrit pas de réunion, point ou action dans Grist et ne nécessite aucun nouveau mapping. Les contrôles de concurrence et la reprise après une réponse réseau perdue restent appliqués.
+
+Gardez le widget Grist d’origine ouvert pour enregistrer. S’il est fermé ou rechargé, la fenêtre reste utilisable pour écrire et conserve son brouillon local, mais sa connexion Grist est perdue. Pour reprendre, rouvrez la même réunion en édition dans le widget et utilisez **Reprendre le brouillon** ; pour une réunion qui n’a jamais été enregistrée, rouvrez sa création. Vérifiez les dates et rattachements lors d’une récupération. Fermer une fenêtre avec des modifications non enregistrées demande confirmation et conserve le brouillon sur ce navigateur.
+
 ## Mapping et liens
 
 Chaque objet doit utiliser une table distincte. Seul Titre est requis pour créer une ligne ; les parents doivent être mappés pour construire l’arbre. Tous les champs des CSV proposés sont configurables.
@@ -102,7 +112,7 @@ Une connexion à un vrai document Grist reste à vérifier lors de l’essai uti
 
 Le bouton **Modifier** transforme directement les informations affichées en champs préremplis dans le panneau de détail. **Enregistrer** applique les modifications ; **Annuler** restitue la lecture sans écrire dans Grist. Les autres champs et rattachements restent accessibles dans une section dépliable. Les créations utilisent encore un formulaire séparé.
 
-Le brouillon reste visible en cas d’erreur et lors des rafraîchissements. Il faut enregistrer ou annuler avant de changer de vue ou d’élément. Les colonnes calculées restent protégées et seules les valeurs modifiées sont envoyées (avec normalisation des parents d’une action).
+Le brouillon reste visible en cas d’erreur et lors des rafraîchissements. Dans le formulaire intégré, il faut enregistrer ou annuler avant de changer de vue ou d’élément. La fenêtre autonome de prise de notes permet de poursuivre la saisie séparément pendant cette navigation. Les colonnes calculées restent protégées et seules les valeurs modifiées sont envoyées (avec normalisation des parents d’une action).
 
 ## Plier les niveaux et déplacer des sous-éléments
 

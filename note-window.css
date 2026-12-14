@@ -1,0 +1,23 @@
+/* An independent meeting editor, with its own form and local recovery. */
+html.note-window body > :is(header,.workspace-phone-tools,#phoneSearch,#filterPanel,#personalView,#mapping) { display:none !important; }
+html.note-window body > main { display:block; padding:0; flex:1 1 0; min-height:0; }
+html.note-window :is(#list,#paneSeparator,#phoneBack) { display:none !important; }
+html.note-window #detail { display:block !important; height:100%; width:100%; border:0; border-radius:0; padding:16px; }
+html.note-window #editForm > #fields { display:none; }
+html.note-window #editForm > .dialoghead { position:sticky; top:-16px; z-index:30; display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:10px 0; background:white; }
+html.note-window #editorTitle { font-size:17px; margin:0; flex:1 1 220px; min-width:0; overflow-wrap:anywhere; }
+html.note-window #editForm .editor-actions { display:flex; gap:6px; flex-wrap:wrap; }
+html.note-window .standalone-note-body .note-editor-shell > textarea { min-height:55dvh !important; max-height:none; height:auto; width:100%; resize:vertical; }
+html.note-window .standalone-note-body .expand-note-editor { display:none !important; }
+html.note-window #noteDraftPanel { font-size:12px; margin:8px 0; }
+html.note-window #noteDraftPanel p { margin:4px 0; }
+html.note-window #editError { white-space:pre-wrap; }
+html.note-window #detachedConnection { font-size:12px; color:#52647b; padding:4px 0; }
+html.note-window #detachedConnection.error { color:#a32424; }
+
+/* The root widget keeps its Grist bridge alive during general planning navigation. */
+body.embedded-planning > :not(#embeddedPlanning) { display:none !important; }
+#embeddedPlanning { display:block; width:100%; height:100%; border:0; flex:1 1 0; min-height:0; }
+
+html.note-window .standalone-meeting-title { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:8px 0; }
+html.note-window .standalone-meeting-title > input { flex:1 1 200px; min-width:0; }

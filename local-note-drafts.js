@@ -68,7 +68,7 @@ window.LocalNoteDrafts = function (form, panel) {
         prior.sort((a, b) => String(b.draft.date).localeCompare(String(a.draft.date)));
         for (const entry of prior) {
           const box = document.createElement('section');
-          box.className = 'note-draft-recovery';
+          box.className = 'note-draft-recovery';box.dataset.draftKey=entry.key;
           const caption = document.createElement('p');
           caption.textContent = 'Brouillon retrouvé — ' + (Number.isFinite(Date.parse(entry.draft.date)) ? new Date(entry.draft.date).toLocaleString('fr-FR') : 'date inconnue');
           const compatible = entry.draft.fields.filter(stored => typeof stored.value === 'string' && fields.some(f => f.field === stored.field && f.ref === stored.ref));
@@ -115,6 +115,9 @@ window.LocalNoteDrafts = function (form, panel) {
       } catch { status('Brouillon local indisponible : le stockage de ce navigateur est inaccessible.'); }
     },
     flush,
+    textChanged: () => !!session?.fields.some(field=>field.control.value!==field.base),
+    transferKeys: () => session ? [session.key,...session.used.map(entry=>entry.key)] : [],
+    hideRecovery(keys) { panel.querySelectorAll('[data-draft-key]').forEach(box=>{if(keys.includes(box.dataset.draftKey))box.remove();}); },
     finish() { flush(); session = null; panel.hidden = true; },
     lock(value) {
       locked = value;

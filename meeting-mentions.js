@@ -108,7 +108,15 @@ window.MeetingMentions = (() => {
         dialog.close();
         form.querySelector('#save')?.click();
       };
-      header.append(heading, save, close);
+      header.append(heading, save);
+      if(ctx.detach && !window.NoteWindows?.child) {
+        const detach=document.createElement('button');detach.type='button';detach.textContent='Fenêtre autonome';
+        detach.onclick=()=>{try{ctx.detach();}catch(e){
+          let error=header.querySelector('[role=alert]');if(!error){error=document.createElement('span');error.setAttribute('role','alert');header.append(error);}error.textContent=e.message;
+        }};
+        header.append(detach);
+      }
+      header.append(close);
       const body = document.createElement('div'); body.className = 'expanded-note-body';
       dialog.append(header, body);
       form.append(dialog);
@@ -213,7 +221,7 @@ window.MeetingMentions = (() => {
       const rect = trigger.textarea.getBoundingClientRect(), vv = window.visualViewport;
       const top = vv?.offsetTop || 0, bottom = top + (vv?.height || innerHeight);
       const width = Math.min(Math.max(rect.width, 240), innerWidth - 16);
-      const expanded = dialog?.open && dialog.contains(trigger.textarea);
+      const expanded = window.NoteWindows?.child || dialog?.open && dialog.contains(trigger.textarea);
       const below = bottom - rect.bottom >= Math.min(260, rect.top - top);
       const available = expanded ? bottom - top - 16 : below ? bottom - rect.bottom - 8 : rect.top - top - 8;
       Object.assign(menu.style, { position: 'fixed', inset: 'auto', margin: '0', width: width + 'px',

@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');const{chromium}=require('playwright');const{make,setup}=require('./mentions-fixture.cjs');
+(async()=>{const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});try{
+ const context=await browser.newContext({viewport:{width:1440,height:950}});await context.addInitScript(setup,make(true));await context.route('https://docs.getgrist.com/**',r=>r.fulfill({body:''}));const p=await context.newPage();p.setDefaultTimeout(10000);const errors=[];p.on('pageerror',e=>errors.push(e.message));
+ await p.goto(process.env.TEST_ORIGIN||'http://127.0.0.1:8944/');await p.locator('#list > *').first().waitFor();await p.locator('nav [data-view=notes]').click();await p.locator('#editionButton').click();await p.locator('#list [data-new=notes]').click();
+ const text=p.locator('#editForm [name=Contenu]');await text.fill('Notes de la nouvelle séance');await p.getByRole('button',{name:'Agrandir la prise de notes'}).click();
+ await p.evaluate(()=>{window.realOpen=window.open;window.open=()=>null;});await p.getByRole('button',{name:'Fenêtre autonome',exact:true}).click();await p.getByRole('alert').getByText(/bloquée/).waitFor();assert.equal(await text.inputValue(),'Notes de la nouvelle séance');assert.equal(await text.isDisabled(),false);assert.equal(await p.evaluate(()=>testDb.data.notes.length),2);
+ await p.evaluate(()=>window.open=window.realOpen);const promise=p.waitForEvent('popup');await p.getByRole('button',{name:'Fenêtre autonome',exact:true}).click();const popup=await promise;popup.setDefaultTimeout(12000);popup.on('pageerror',e=>errors.push(e.message));await p.locator('#editForm').waitFor({state:'hidden'});
+ const notes=popup.locator('#editForm [name=Contenu]');await notes.waitFor();assert.equal(await notes.inputValue(),'Notes de la nouvelle séance');
+ await popup.locator('#editForm [name=Titre]').fill('Séance autonome');
+ // A lost response must be retried without creating a second meeting.
+ await p.evaluate(()=>window.loseAck=true);await popup.locator('#save').click();await popup.locator('#editError').getByText(/Réponse réseau perdue/).waitFor();assert.equal(await p.evaluate(()=>testDb.data.notes.length),3);
+ await popup.locator('#save').click();await popup.locator('#detachedConnection').getByText('Enregistré dans Grist.',{exact:true}).waitFor();assert.equal(await p.evaluate(()=>testDb.data.notes.length),3);
+ await notes.fill('Complément dans la même séance');await popup.locator('#save').click();await popup.locator('#detachedConnection').getByText('Enregistré dans Grist.',{exact:true}).waitFor();assert.equal(await p.evaluate(()=>testDb.data.notes.length),3);assert.equal(await p.evaluate(()=>testDb.data.notes.at(-1).Titre),'Séance autonome');assert.match(await p.evaluate(()=>testDb.data.notes.at(-1).Contenu),/Complément/);
+ // The main widget routes edits of that meeting back to its existing window.
+ await p.locator('#list [data-kind=notes][data-id="3"]').click();await p.locator('#detail [data-edit]').click();await p.locator('#message').getByText(/déjà ouverte/).waitFor();assert.equal(await p.locator('#editForm').isVisible(),false);
+ assert.deepEqual(errors,[]);await context.close();console.log('PASS new meeting handoff, blocked popup leaves original intact, lost response/retry without duplicates, subsequent saves and single editor per meeting');
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
