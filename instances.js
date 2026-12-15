@@ -84,12 +84,12 @@ window.createInstanceManager = ctx => {
     const status=element('p');status.setAttribute('role','status');
     const configure=element('button','Configurer le mapping');configure.type='button';
     configure.onclick=()=>{dialog.close();ctx.openMapping();};
-    dialog.append(heading,close,status,configure); document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+    dialog.append(heading,close,status);if(ctx.canConfigure())dialog.append(configure); document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
     if(!ctx.writable()) status.textContent='Lecture seule : activez le mode Édition avant d’ouvrir cette vue pour enregistrer des modifications.';
     try {
       await ctx.refreshMetadata(); await read();
       const mappingHint=element('p','Les colonnes des instances se configurent dans Mapping → Instances.');
-      dialog.append(mappingHint);
+      if(ctx.canConfigure())dialog.append(mappingHint);
       const explanation=element('p','Les membres sont copiés dans les nouvelles séances. Les modifications d’une instance ne changent pas les réunions existantes.');dialog.append(explanation);
       const listLabel=element('label','Instance'), list=element('select');list.setAttribute('aria-label','Instance');listLabel.append(list);dialog.append(listLabel);
       const fields=element('div'), inputs={};let snapshot=null, observers=[];

@@ -460,7 +460,9 @@
       .catch((e) => console.warn("Impossible de sauvegarder le mapping interne dans les options Grist :", e));
   }
 
+  let directMappingAllowed = false;
   function saveDirectMappingConfig() {
+    if (!directMappingAllowed) return;
     saveDirectMappingConfigToLocalStorage(directMappingConfig);
     saveDirectMappingConfigOption(directMappingConfig);
   }
@@ -3987,7 +3989,7 @@
   });
 
   function renderDirectMappingPanel() {
-    if (!mappingPanelEl) return;
+    if (!mappingPanelEl || !directMappingAllowed) return;
     const levelBlocks = LEVELS.map((levelInfo) => {
       const cfg = directMappingConfig.levels[levelInfo.level];
       const tableId = cfg.tableId || "";
@@ -4048,6 +4050,7 @@
 
   if (mappingPanelEl) {
     mappingPanelEl.addEventListener("change", async (e) => {
+      if (!directMappingAllowed) return;
       const select = e.target.closest("[data-direct-level][data-direct-field]");
       if (!select) return;
       const level = Number(select.dataset.directLevel);
@@ -4071,6 +4074,7 @@
     });
 
     mappingPanelEl.addEventListener("input", (e) => {
+      if (!directMappingAllowed) return;
       const input = e.target.closest("[data-direct-level][data-extra-id][data-extra-prop]");
       if (!input) return;
       const cfg = directMappingConfig.levels[Number(input.dataset.directLevel)];
@@ -4081,6 +4085,7 @@
     });
 
     mappingPanelEl.addEventListener("change", async (e) => {
+      if (!directMappingAllowed) return;
       const input = e.target.closest("[data-direct-level][data-extra-id][data-extra-prop]");
       if (!input) return;
       const cfg = directMappingConfig.levels[Number(input.dataset.directLevel)];
@@ -4093,6 +4098,7 @@
     });
 
     mappingPanelEl.addEventListener("click", async (e) => {
+      if (!directMappingAllowed) return;
       const addExtraBtn = e.target.closest("[data-add-extra-field]");
       if (addExtraBtn) {
         const level = Number(addExtraBtn.dataset.addExtraField);
@@ -4130,6 +4136,7 @@
   if (toggleMappingPanelBtn && mappingPanelEl && debugPanelEl) {
     toggleMappingPanelBtn.textContent = "Mapping";
     toggleMappingPanelBtn.addEventListener("click", async () => {
+      if (!directMappingAllowed || !await refreshDirectMappingAccess()) return;
       const shouldShow = mappingPanelEl.hasAttribute("hidden");
       for (const panel of [debugPanelEl, mappingPanelEl]) {
         if (shouldShow) panel.removeAttribute("hidden");
@@ -4150,7 +4157,17 @@
   updateExpandAllButton();
   updateZoomButtons();
 
+  async function refreshDirectMappingAccess() {
+    directMappingAllowed = !!toggleMappingPanelBtn && await window.canManageWorkspaceMapping(grist);
+    if (toggleMappingPanelBtn) toggleMappingPanelBtn.hidden = !directMappingAllowed;
+    if (!directMappingAllowed) {
+      if (mappingPanelEl) mappingPanelEl.hidden = true;
+      if (debugPanelEl) debugPanelEl.hidden = true;
+    }
+    return directMappingAllowed;
+  }
   grist.ready({ requiredAccess: "full", allowSelectBy: true });
+  refreshDirectMappingAccess();
 
   grist.onOptions(function (options) {
     hierarchySort=HierarchySort.normalize(options?.[HierarchySort.key]);

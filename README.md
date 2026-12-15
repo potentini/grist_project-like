@@ -85,6 +85,8 @@ Gardez le widget Grist d’origine ouvert pour enregistrer. S’il est fermé ou
 
 ## Mapping et liens
 
+Le propriétaire du document peut ouvrir **Mapping** dans le suivi et dans Table / Timeline. Ce bouton et le raccourci de gestion des instances sont masqués pour les autres comptes. Grist applique séparément ses droits de lecture et de modification aux données.
+
 Chaque objet doit utiliser une table distincte. Seul Titre est requis pour créer une ligne ; les parents doivent être mappés pour construire l’arbre. Tous les champs des CSV proposés sont configurables.
 
 Les liens acceptent :

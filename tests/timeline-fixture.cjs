@@ -179,7 +179,7 @@ module.exports = ({ shared = false, renamedLevels = false, adaptiveColumns = fal
     },
     docApi: {
       fetchTable: async (id) =>
-        id === "_grist_Tables"
+        id === "_grist_ACLResources" ? [{id:1,tableId:"",colIds:""}] : id === "_grist_Tables"
           ? tables
           : id === "_grist_Tables_column"
             ? meta

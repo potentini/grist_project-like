@@ -490,7 +490,7 @@ const fixture = require("../demo.json");
       },
       docApi: {
         fetchTable: async (id) =>
-          id === "Equipe"
+          id === "_grist_ACLResources" ? encode([{ id: 1, tableId: "", colIds: "" }]) : id === "Equipe"
             ? encode(db.people)
             : id === "Externes"
               ? encode(db.external || [])

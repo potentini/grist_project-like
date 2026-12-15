@@ -48,6 +48,11 @@ function setup(fixture) {
     getDocName:async()=>doc,
     fetchTable:async table=>{
       window.reads++;
+      if(table === '_grist_ACLResources') {
+        if(fixture.mappingAccess === 'denied') throw Error('Accès refusé');
+        if (fixture.mappingAccess === 'delegated') return [{id:1,tableId:'',colIds:''},{id:2,tableId:'*SPECIAL',colIds:'AccessRules'}];
+        return fixture.mappingAccess === 'editor' ? [] : [{id:1,tableId:'',colIds:''}];
+      }
       const kind=kindForTable(table);
       if (table === 'Statuts' && fixture.statuses) return structuredClone(fixture.statuses);
       if (table === 'Suivi_Identite' && fixture.identity) {

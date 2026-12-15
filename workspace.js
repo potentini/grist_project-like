@@ -4067,7 +4067,7 @@
                   (k) =>
                     k !== "points" && (!cfg(k).table || !cfg(k).fields?.Titre),
                 ).length
-              ? "Mapping incomplet : choisissez les tables et leurs champs."
+              ? (mappingAllowed ? "Mapping incomplet : choisissez les tables et leurs champs." : "Configuration incomplète. Contactez le propriétaire du document.")
               : "")].filter(Boolean).join(" "), Boolean(referenceWarning),
       );
       return true;
@@ -4154,7 +4154,15 @@
     const { changes, issues } = accountDefaultsPlan();
     return changes.length > 0 || issues.length > 0;
   }
+  let mappingAllowed = false;
+  async function refreshMappingAccess() {
+    mappingAllowed = !demo && !window.NoteWindows?.child && await window.canManageWorkspaceMapping(grist);
+    $("mappingButton").hidden = !mappingAllowed;
+    if (!mappingAllowed) $("mapping").hidden = true;
+    return mappingAllowed;
+  }
   function mappingUI() {
+    if (!mappingAllowed) return;
     const options = (opts, v) =>
       '<option value="">— Non mappé —</option>' +
       (v && !opts.some(([id])=>id===v) ? `<option selected value="${esc(v)}">${esc(v)} — introuvable</option>` : '') +
@@ -5638,6 +5646,7 @@
           "Ouvrez cette page dans un widget Grist avec accès complet, ou ajoutez ?demo=1 pour la démonstration.",
         );
       grist.ready({ requiredAccess: "full" });
+      await refreshMappingAccess();
       grist.onOptions(async (opts) => {
         const sorting = HierarchySort.normalize(opts?.[HierarchySort.key]);
         if (JSON.stringify(sorting) !== JSON.stringify(hierarchySort)) {
@@ -5761,7 +5770,7 @@
         Object.keys(schemas)
           .filter((k) => k !== "points")
           .some((k) => !cfg(k).table) &&
-        !mappingWasSaved
+        !mappingWasSaved && mappingAllowed
       )
         $("mapping").hidden = false;
     } catch (e) {
@@ -6286,7 +6295,8 @@
       return;
     }
     try {
-      if (!demo) await refreshMetadata();
+      if (!await refreshMappingAccess()) return;
+      await refreshMetadata();
       draft = structuredClone(mapping);
       instanceManager.resetMapping();
       mappingUI();
@@ -6391,6 +6401,7 @@
     resizeMapping($("mapping").offsetHeight + (event.key === "ArrowUp" ? -24 : 24));
   };
   $("mapping").onchange = (e) => {
+    if (!mappingAllowed) return;
     if (e.target.dataset.progressBase) {
       const k = e.target.dataset.progressBase;
       draft[k] ||= { fields: {} };
@@ -6509,6 +6520,7 @@
     if (installing) event.preventDefault();
   });
   $("workspaceInstallCreate").onclick = async () => {
+    if (!mappingAllowed) return;
     if (demo || installing || mappingSaving || editing || moving) return;
     installing = mappingSaving = true;
     $("workspaceInstallCreate").disabled = $("workspaceInstallSkip").disabled = true;
@@ -6604,6 +6616,7 @@
       ? " " + plan.directoryError : ` ${plan.count} adresse(s) vérifiée(s) dans l’annuaire.`);
   }
   async function manageAccess(mode) {
+    if (!mappingAllowed) return;
     if (checkingAccess) return;
     checkingAccess = true;
     $("workspaceAccessPrepare").disabled = $("workspaceAccessActivate").disabled = $("workspaceAccessClose").disabled = true;
@@ -6652,6 +6665,7 @@
     return window.workspaceIdentity.plan({ team, emailColumn: email.colId, directory, tables, columns: meta, resources, rules });
   }
   identityCreate.onclick = async () => {
+    if (!mappingAllowed) return;
     if (editing || moving || mappingSaving) return;
     identityCreate.disabled = identityClose.disabled = mappingSaving = true;
     identityStatus.textContent = "Vérification de l’annuaire et des règles Grist…";
@@ -6682,6 +6696,7 @@
     if (meetingMetadataClose.disabled) event.preventDefault();
   });
   meetingMetadataCreate.onclick = async () => {
+    if (!mappingAllowed) return;
     if (editing || moving || mappingSaving) return;
     meetingMetadataCreate.disabled = meetingMetadataClose.disabled = mappingSaving = true;
     meetingMetadataStatus.textContent = "Vérification des colonnes et du mapping…";
@@ -6702,6 +6717,7 @@
     }
   };
   $("mapping").onclick = async (e) => {
+    if (!mappingAllowed) return;
     if (e.target.id === "configureMeetingMetadata") {
       if (editing || moving || mappingSaving) return;
       meetingMetadataStatus.textContent = "";
@@ -6940,7 +6956,9 @@
     teamTable:()=>cfg("team").table, people:()=>tableRows(cfg("team").table).map(p=>({id:p.id,label:teamChoice(p)})),
     identity:()=>personalIdentity.id, refreshIdentity:refreshPersonalIdentity, writable:()=>editionEnabled&&!demo, editing:()=>!!editing||moving,
     refreshMetadata, rows, normalize:norm, message, searchableSelect, setOption:setWidgetOption,
+    canConfigure:()=>mappingAllowed,
     openMapping:async()=>{
+      if(!mappingAllowed)return;
       $("mapping").dataset.phoneAccess="true";
       if($("mapping").hidden)await $("mappingButton").onclick();
       $("mappingContent").querySelector("[data-instance-mapping]")?.scrollIntoView({block:"nearest"});
