@@ -6536,14 +6536,19 @@
         plan = installation.finish(verified, meta, installationPending);
         if (plan.writes.length) throw Error("La structure n’a pas pu être vérifiée.");
       }
-      // Prepare formulas only after the referenced tables and columns are configured.
-      // The same planner also recognizes formulas from a previous installation attempt.
-      const access = window.workspaceAccess.prepare(plan.mapping, meta);
-      if (access.formulaActions.length) {
-        await grist.docApi.applyUserActions(access.formulaActions);
+      // Build both formula sets after the source references are in place.
+      const config = kind => plan.mapping[kind];
+      const getColumn = (kind, field) => meta.find(column =>
+        column.table === config(kind).table && column.colId === config(kind).fields[field]);
+      const formulaWrites = () => [
+        ...window.workspaceAccess.prepare(plan.mapping, meta).formulaActions,
+        ...window.workspaceMeetingMetadata.plan(config, getColumn, meta),
+      ];
+      const formulas = formulaWrites();
+      if (formulas.length) {
+        await grist.docApi.applyUserActions(formulas);
         await refreshMetadata();
-        if (window.workspaceAccess.prepare(plan.mapping, meta).formulaActions.length)
-          throw Error("Les formules de droits n’ont pas pu être vérifiées.");
+        if (formulaWrites().length) throw Error("Les formules du suivi n’ont pas pu être vérifiées.");
       }
       await saveTrackingMapping(plan.mapping);
       rememberInstallation(null);

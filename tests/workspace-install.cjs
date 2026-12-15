@@ -151,6 +151,12 @@ function gristFixture({ existing, failure }) {
         assert.match(column("notes", "ParticipantsInternes").formula, /\$gristHelper_SuiviParticipants/);
         assert.equal(columns.find(c => c.colId === "gristHelper_SuiviParticipants").type, "RefList:Collaborateurs");
         assert.equal(opts.directMapping.levels[2].parentCol, "Projet");
+        for (const kind of ["points", "actions"]) {
+          const marker = columns.find(c => c.parentId === mapping[kind].tableRef && c.colId === "Suivi_ReunionRepere");
+          assert.equal(marker?.isFormula, true);
+          assert.match(marker.formula, /reunion\.Titre/);
+          assert.match(marker.formula, /reunion\.Date/);
+        }
         for (const [kind, field, type] of [
           ["notes", "ACL_Lecteurs", "RefList:Collaborateurs"],
           ["points", "ACL_Reunions", "RefList:Notes"],
