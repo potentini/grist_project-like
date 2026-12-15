@@ -65,7 +65,13 @@ window.NoteWindows = (() => {
     const notify=()=>options.forEach(cb=>cb(structuredClone(localOptions)));
     window.grist={ready(){},onRecords(){},selectedTable:{getTableId:async()=>null},
       onOptions(cb){options.push(cb);session().then(data=>{localOptions={...data.options,...localOptions};cb(structuredClone(localOptions));}).catch(()=>{});},
-      getOption:async key=>Object.hasOwn(localOptions,key)?structuredClone(localOptions[key]):request('getOption',[key]),
+      getOption:async key=>{
+        // Configuration reads and the options notification share the canonical host snapshot.
+        const initial=await session();
+        if(Object.hasOwn(localOptions,key))return structuredClone(localOptions[key]);
+        if(Object.hasOwn(initial.options,key))return structuredClone(initial.options[key]);
+        return request('getOption',[key]);
+      },
       setOption:async(key,value)=>{localOptions[key]=structuredClone(value);notify();},
       docApi:{fetchTable:table=>request('fetchTable',[table]),getDocName:()=>request('getDocName'),
         applyUserActions:actions=>request('applyUserActions',[actions])},

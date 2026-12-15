@@ -4007,7 +4007,20 @@
     if(!table)throw Error(`La table « ${c.table || "non mappée"} » est introuvable pour ${schemas[k].label}. Ouvrez Mapping et sélectionnez sa table réelle. Il n’est pas nécessaire de la renommer.`);
     return table.tableId;
   }
-  async function load() {
+  let latestDataLoad=Promise.resolve(false);
+  function load() {
+    latestDataLoad=loadData();
+    return latestDataLoad;
+  }
+  async function waitForLatestDataLoad() {
+    // Option echoes can supersede the first load while a detached window starts.
+    // Its composer must index the last completed load, rather than an aborted one.
+    for(;;) {
+      const pending=latestDataLoad, complete=await pending;
+      if(pending===latestDataLoad)return complete;
+    }
+  }
+  async function loadData() {
     if (moving) return;
     const token = ++request;
     try {
@@ -4057,8 +4070,10 @@
               ? "Mapping incomplet : choisissez les tables et leurs champs."
               : "")].filter(Boolean).join(" "), Boolean(referenceWarning),
       );
+      return true;
     } catch (e) {
       message("Chargement impossible : " + e.message, true);
+      return false;
     }
   }
   function reconcileMeetingParticipants(config) {
@@ -5723,7 +5738,10 @@
       await refreshNativeScope();
 
       await load();
-      if(window.NoteWindows?.child)await startDetachedNote();
+      if(window.NoteWindows?.child) {
+        if(!await waitForLatestDataLoad())throw Error("Les données de la réunion n’ont pas pu être chargées. Le formulaire d’origine et son brouillon sont conservés.");
+        await startDetachedNote();
+      }
       if (
         Object.keys(schemas)
           .filter((k) => k !== "points")
