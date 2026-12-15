@@ -4139,6 +4139,21 @@
     reconcileMeetingParticipants(copy);
     return copy;
   }
+  function accountDefaultsPlan() {
+    const email = col("team", "Email");
+    return window.workspaceDefaults.plan(cfg("team").table,
+      ["Text", "Any"].includes(email?.type) ? email.colId : null,
+      (kind, field) => field === window.workspaceDefaults.participants
+        ? meta.find(column => column.table === cfg(kind).table && column.colId === field) : col(kind, field));
+  }
+  function needsMeetingMetadata() {
+    try { return window.workspaceMeetingMetadata.plan(cfg, col, meta).length > 0; }
+    catch { return true; } // Keep the assistant available to explain incompatible mappings.
+  }
+  function needsAccountDefaults() {
+    const { changes, issues } = accountDefaultsPlan();
+    return changes.length > 0 || issues.length > 0;
+  }
   function mappingUI() {
     const options = (opts, v) =>
       '<option value="">— Non mappé —</option>' +
@@ -4163,12 +4178,12 @@
       (!demo && mappingWasSaved && window.workspaceIdentity
         ? '<div class="actions"><button type="button" id="configureIdentity">Configurer l’identification dans Me concernant…</button></div>'
         : "") +
-      (!demo && mappingWasSaved && window.workspaceMeetingMetadata
+      (!demo && mappingWasSaved && window.workspaceMeetingMetadata && needsMeetingMetadata()
         ? '<div class="actions"><button type="button" id="configureMeetingMetadata">Afficher le titre et la date via les points et actions…</button></div>'
         : "") +
       (!demo && mappingWasSaved && window.workspaceAccess
         ? '<div class="actions"><button type="button" id="configureAccess">Préparer ou activer les droits…</button></div>'
-        : "") + (!demo && mappingWasSaved && window.workspaceDefaults
+        : "") + (!demo && mappingWasSaved && window.workspaceDefaults && needsAccountDefaults()
         ? '<div class="actions"><button type="button" id="configureDefaults">Activer les valeurs par défaut du compte Grist</button></div><p id="defaultsStatus" role="status"></p>'
         : "") + '<p>La réouverture conserve tous vos choix, y compris les champs non mappés. La détection est relancée uniquement avec le bouton dédié. Un champ vide est facultatif, sauf Titre. Mappez les parents pour construire la hiérarchie. Les colonnes de formule sont lisibles et restent protégées en édition.</p><p>DateFin est une date précise pour le calendrier et les retards. Echeance est un texte libre (ex. « avant le Codir »). Vous pouvez ne mapper qu’un seul des deux.</p><div class="actions"><button id="detect">Détecter les champs manquants</button><button id="applyMapping">Enregistrer le mapping</button></div><div class="grid">' +
       Object.entries(schemas)
@@ -6706,11 +6721,7 @@
       mappingSaving = true;
       try {
         await refreshMetadata();
-        const email = col("team", "Email");
-        const { changes, issues } = window.workspaceDefaults.plan(cfg("team").table,
-          ["Text", "Any"].includes(email?.type) ? email.colId : null,
-          (kind, field) => field === window.workspaceDefaults.participants
-            ? meta.find(column => column.table === cfg(kind).table && column.colId === field) : col(kind, field));
+        const { changes, issues } = accountDefaultsPlan();
         if (changes.length) {
           await grist.docApi.applyUserActions(changes);
           await refreshMetadata();

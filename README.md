@@ -57,6 +57,8 @@ Publier les fichiers à la racine de `main` sur GitHub Pages (Settings → Pages
 
 Pour démarrer un suivi neuf, ouvrez **Mapping → Installer les tables du suivi… → Créer les tables**. L’assistant crée huit tables vides (Projets, Chantiers, Taches, Notes, Points, Actions, Collaborateurs et Instances), configure leurs champs et références, installe les formules de droits (`ACL_Reunions` et `ACL_Lecteurs`) et les repères de titre et de date de réunion dans Points et Actions, puis enregistre le mapping du widget et de la timeline. Pour activer les restrictions, renseignez les adresses des collaborateurs puis utilisez **Mapping → Préparer ou activer les droits…**. Dans un document existant, ce même assistant permet aussi de préparer les formules. Grist applique les permissions du document à cette opération.
 
+Le mapping masque les boutons de configuration du titre et de la date des réunions et des valeurs par défaut lorsque leurs formules sont déjà en place. Les assistants d’identification et de gestion des droits restent accessibles pour configurer l’annuaire et activer les restrictions.
+
 Si vos données sont déjà structurées, poursuivez dans **Mapping**. Le bouton **Utiliser mes tables** ferme l’assistant et permet de revenir à cette configuration. En cas de collision de nom, l’assistant vous propose cette même voie.
 
 1. Vérifiez les tables et champs détectés. Les noms et libellés servent à proposer les correspondances. Les tables renommées se sélectionnent manuellement.

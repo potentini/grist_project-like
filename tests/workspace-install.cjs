@@ -175,6 +175,10 @@ function gristFixture({ existing, failure }) {
         await page.locator("#mappingButton").click();
         assert.equal(await page.locator('[data-map=notes][data-field=Instance]').inputValue(), "Instance");
         assert.equal(await trigger.count(), 0);
+        assert.equal(await page.locator('#configureMeetingMetadata').count(), 0);
+        assert.equal(await page.locator('#configureDefaults').count(), 0);
+        assert.equal(await page.locator('#configureIdentity').count(), 1);
+        assert.equal(await page.locator('#configureAccess').count(), 1);
         if (scenario === "fresh") {
           const accessTrigger = page.getByRole("button", { name: "Préparer ou activer les droits…" });
           const access = page.getByRole("dialog", { name: "Droits d’accès au suivi" });
