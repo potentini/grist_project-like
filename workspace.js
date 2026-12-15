@@ -6536,10 +6536,19 @@
         plan = installation.finish(verified, meta, installationPending);
         if (plan.writes.length) throw Error("La structure n’a pas pu être vérifiée.");
       }
+      // Prepare formulas only after the referenced tables and columns are configured.
+      // The same planner also recognizes formulas from a previous installation attempt.
+      const access = window.workspaceAccess.prepare(plan.mapping, meta);
+      if (access.formulaActions.length) {
+        await grist.docApi.applyUserActions(access.formulaActions);
+        await refreshMetadata();
+        if (window.workspaceAccess.prepare(plan.mapping, meta).formulaActions.length)
+          throw Error("Les formules de droits n’ont pas pu être vérifiées.");
+      }
       await saveTrackingMapping(plan.mapping);
       rememberInstallation(null);
       installationDialog.close();
-      message("Les tables du suivi sont créées et le mapping est enregistré.");
+      message("Les tables et les formules de droits sont créées. Le mapping est enregistré. Les restrictions peuvent être activées depuis Mapping.");
     } catch (error) {
       $("workspaceInstallStatus").textContent = "Installation interrompue : " + error.message;
     } finally {

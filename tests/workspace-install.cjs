@@ -81,7 +81,8 @@ function gristFixture({ existing, failure }) {
             default: throw Error("Action inattendue : " + op);
           }
         });
-        const lost = db.failure === "lost" && actions[0][0] === "AddTable";
+        const lost = (db.failure === "lost" && actions[0][0] === "AddTable") ||
+          (db.failure === "lost-formulas" && actions.some(([op, , name]) => op === "AddVisibleColumn" && name === "ACL_Lecteurs"));
         if (lost) db.failure = "";
         save();
         if (lost) throw Error("Réponse perdue");
@@ -97,7 +98,7 @@ function gristFixture({ existing, failure }) {
 (async () => {
   const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--no-sandbox"] });
   try {
-    for (const scenario of ["skip", "existing", "fresh", "denied", "lost"]) {
+    for (const scenario of ["skip", "existing", "fresh", "denied", "lost", "lost-formulas"]) {
       const width = scenario === "fresh" ? 768 : 1440;
       const page = await browser.newPage({ viewport: { width, height: 1000 }, hasTouch: width === 768 });
       const errors = [];
@@ -119,9 +120,9 @@ function gristFixture({ existing, failure }) {
           assert.equal(await page.locator('[data-map=projects][data-field=table]').inputValue(), "Projets");
       } else {
         await create.click();
-        if (scenario === "lost" || scenario === "denied") {
+        if (scenario === "lost" || scenario === "lost-formulas" || scenario === "denied") {
           await dialog.getByRole("status").getByText(/Installation interrompue/).waitFor();
-          if (scenario === "lost") {
+          if (scenario === "lost" || scenario === "lost-formulas") {
             assert.equal(await page.evaluate(() => installDb.tables.length), 9);
             await page.reload();
             await page.locator("#list > *").first().waitFor({ state: "attached" });
@@ -150,6 +151,18 @@ function gristFixture({ existing, failure }) {
         assert.match(column("notes", "ParticipantsInternes").formula, /\$gristHelper_SuiviParticipants/);
         assert.equal(columns.find(c => c.colId === "gristHelper_SuiviParticipants").type, "RefList:Collaborateurs");
         assert.equal(opts.directMapping.levels[2].parentCol, "Projet");
+        for (const [kind, field, type] of [
+          ["notes", "ACL_Lecteurs", "RefList:Collaborateurs"],
+          ["points", "ACL_Reunions", "RefList:Notes"],
+          ["points", "ACL_Lecteurs", "RefList:Collaborateurs"],
+          ["actions", "ACL_Lecteurs", "RefList:Collaborateurs"],
+        ]) {
+          const acl = columns.find(c => c.parentId === mapping[kind].tableRef && c.colId === field);
+          assert.equal(acl?.type, type);
+          assert.equal(acl.isFormula, true);
+          assert.ok(acl.formula);
+        }
+        assert.deepEqual(await page.evaluate(() => installDb.rules), []);
         assert.equal(columns.some(c => c.colId.startsWith("gristHelper_WorkspaceSetup")), false);
         await page.reload();
         await page.locator("#list > *").first().waitFor({ state: "attached" });
@@ -165,7 +178,7 @@ function gristFixture({ existing, failure }) {
           await accessTrigger.click();
           await access.getByRole("status").getByText(/Renseignez d’abord/).waitFor();
           assert.equal(await activate.isDisabled(), true);
-          await prepare.click();
+          assert.equal(await prepare.isDisabled(), true);
           await access.getByRole("status").getByText(/formules sont installées/).waitFor();
           assert.deepEqual(await page.evaluate(() => installDb.rules), []);
           await close.click();
@@ -217,7 +230,7 @@ function gristFixture({ existing, failure }) {
       assert.deepEqual(errors, []);
       await page.close();
     }
-    console.log("PASS optional Grist schema install, existing mapping, types and references, restart recovery, separate ACL preparation, conflict checks and explicit activation");
+    console.log("PASS optional Grist schema install, existing mapping, types and references, restart recovery, automatic ACL formulas, conflict checks and explicit activation");
   } finally {
     await browser.close();
   }

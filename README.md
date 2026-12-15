@@ -55,7 +55,7 @@ Une page d’accueil rassemble trois vues : **Projets**, **Notes et réunions**,
 
 Publier les fichiers à la racine de `main` sur GitHub Pages (Settings → Pages → Deploy from a branch). Dans Grist, créer un widget personnalisé utilisant l’URL publiée de `index.html` et lui accorder **l’accès complet au document**. L’accès effectif en écriture reste soumis aux permissions Grist.
 
-Pour démarrer un suivi neuf, ouvrez **Mapping → Installer les tables du suivi… → Créer les tables**. L’assistant crée huit tables vides (Projets, Chantiers, Taches, Notes, Points, Actions, Collaborateurs et Instances), configure leurs champs et références, puis enregistre le mapping du widget et de la timeline. Grist applique les permissions du document à cette opération.
+Pour démarrer un suivi neuf, ouvrez **Mapping → Installer les tables du suivi… → Créer les tables**. L’assistant crée huit tables vides (Projets, Chantiers, Taches, Notes, Points, Actions, Collaborateurs et Instances), configure leurs champs et références, installe les formules de droits (`ACL_Reunions` et `ACL_Lecteurs`), puis enregistre le mapping du widget et de la timeline. Pour activer les restrictions, renseignez les adresses des collaborateurs puis utilisez **Mapping → Préparer ou activer les droits…**. Dans un document existant, ce même assistant permet aussi de préparer les formules. Grist applique les permissions du document à cette opération.
 
 Si vos données sont déjà structurées, poursuivez dans **Mapping**. Le bouton **Utiliser mes tables** ferme l’assistant et permet de revenir à cette configuration. En cas de collision de nom, l’assistant vous propose cette même voie.
 
